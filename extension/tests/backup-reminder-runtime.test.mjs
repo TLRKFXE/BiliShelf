@@ -64,3 +64,48 @@ test("extension schedules hourly reminder alarms and declares notification permi
     /state\.videos\.some\(\(video\) => video\.deletedAt === null\)[\s\S]*state\.comments\.some\(\(comment\) => comment\.deletedAt == null\)[\s\S]*state\.articles\.some\(\(article\) => article\.deletedAt == null\)/,
   );
 });
+
+// Firefox exposes a callback-style `chrome.storage.local`: calling get/set/remove
+// without a callback returns `undefined` instead of a Promise. Reading the record
+// then threw "can't access property ..., t is undefined", which surfaced as a
+// failed WebDAV upload even though every PUT had already succeeded.
+test("backup reminder record survives callback-only chrome.storage hosts", () => {
+  const payload = runBackgroundScenario({
+    exports: ["patchBackupReminderRecord", "readBackupReminderRecord"],
+    preImportSource: `
+      const store = {};
+      globalThis.__bilishelfStore = store;
+      globalThis.chrome.storage.local = {
+        get(keys, callback) {
+          const names = Array.isArray(keys) ? keys : [keys];
+          const result = {};
+          for (const name of names) result[name] = store[name];
+          if (callback) callback(result);
+          return undefined;
+        },
+        set(items, callback) {
+          Object.assign(store, items || {});
+          if (callback) callback();
+          return undefined;
+        },
+        remove(keys, callback) {
+          const names = Array.isArray(keys) ? keys : [keys];
+          for (const name of names) delete store[name];
+          if (callback) callback();
+          return undefined;
+        },
+      };
+    `,
+    scenarioSource: `
+      await patchBackupReminderRecord({ lastBackupAt: 1700000000000 });
+      const record = await readBackupReminderRecord();
+      return {
+        record,
+        storedKeys: Object.keys(globalThis.__bilishelfStore || {}),
+      };
+    `,
+  }).result;
+
+  assert.equal(payload.record.lastBackupAt, 1700000000000);
+  assert.deepEqual(payload.storedKeys, ["bilishelf-backup-reminder-v1"]);
+});
