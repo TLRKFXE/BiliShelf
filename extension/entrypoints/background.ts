@@ -494,6 +494,60 @@ type StorageAreaLike = {
   remove: (keys: string[] | string) => Promise<void>;
 };
 
+// `chrome.storage.local` is callback-based in some hosts (notably Firefox's
+// `chrome.*` namespace), where calling a method without a callback returns
+// `undefined` rather than a Promise. Normalize both shapes so every call site
+// can `await` the result unconditionally.
+function promisifyStorageArea(rawArea: unknown): StorageAreaLike | undefined {
+  const area = rawArea as
+    | {
+        get?: (arg: unknown, callback?: (value?: unknown) => void) => unknown;
+        set?: (arg: unknown, callback?: (value?: unknown) => void) => unknown;
+        remove?: (arg: unknown, callback?: (value?: unknown) => void) => unknown;
+      }
+    | undefined;
+  if (!area || typeof area.get !== "function") return undefined;
+
+  const invoke = (method: "get" | "set" | "remove", arg: unknown) =>
+    new Promise<unknown>((resolve, reject) => {
+      let settled = false;
+      const done = (value?: unknown) => {
+        if (settled) return;
+        settled = true;
+        resolve(value ?? {});
+      };
+      const fail = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        reject(error);
+      };
+      try {
+        const returned = area[method]?.(arg, done);
+        if (returned && typeof (returned as Promise<unknown>).then === "function") {
+          (returned as Promise<unknown>).then(done, fail);
+        } else if (returned !== undefined) {
+          done(returned);
+        }
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  return {
+    get: async (keys) => (await invoke("get", keys)) as Record<string, unknown>,
+    set: async (items) => {
+      await invoke("set", items);
+    },
+    remove: async (keys) => {
+      await invoke("remove", keys);
+    },
+  };
+}
+
+function getExtensionStorageArea() {
+  return promisifyStorageArea(chrome.storage?.local);
+}
+
 const DB_NAME = "bilishelf-local-db";
 const DB_VERSION = 1;
 const STORE_NAME = "kv";
@@ -3046,8 +3100,7 @@ function listTagsWithUsageCounts(
 }
 
 function getPlaybackStorageArea(storage?: StorageAreaLike) {
-  const resolved =
-    storage ?? (chrome.storage?.local as StorageAreaLike | undefined);
+  const resolved = storage ?? getExtensionStorageArea();
   if (!resolved) {
     throw new Error("chrome.storage.local is unavailable");
   }
@@ -9477,14 +9530,14 @@ function normalizeBackupReminderRecord(value: unknown): BackupReminderRecord {
 }
 
 async function readBackupReminderRecord() {
-  const storage = chrome.storage?.local as StorageAreaLike | undefined;
+  const storage = getExtensionStorageArea();
   if (!storage) return normalizeBackupReminderRecord(null);
   const stored = await storage.get(BACKUP_REMINDER_STORAGE_KEY);
   return normalizeBackupReminderRecord(stored[BACKUP_REMINDER_STORAGE_KEY]);
 }
 
 async function patchBackupReminderRecord(patch: Partial<BackupReminderRecord>) {
-  const storage = chrome.storage?.local as StorageAreaLike | undefined;
+  const storage = getExtensionStorageArea();
   if (!storage) return normalizeBackupReminderRecord(patch);
   const current = await readBackupReminderRecord();
   const next = normalizeBackupReminderRecord({ ...current, ...patch });
