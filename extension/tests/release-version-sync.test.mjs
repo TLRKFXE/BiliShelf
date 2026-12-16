@@ -84,7 +84,8 @@ test("about page makes the sponsor name interactive with a heart burst", async (
     "src",
     "components",
     "dialogs",
-    "AiSettingsDialog.vue",
+    "settings",
+    "SettingsAboutTab.vue",
   );
 
   assert.match(source, /celebrateSponsor/);

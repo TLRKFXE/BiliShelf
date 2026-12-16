@@ -15,7 +15,7 @@ async function readSource(relativePath) {
 test("frontend exposes following-up types, API methods, and App view wiring", async () => {
   const [typesSource, apiSource, appSource] = await Promise.all([
     readSource("frontend/src/types.ts"),
-    readSource("frontend/src/lib/api.ts"),
+    readSource("frontend/src/lib/api/secondary.ts"),
     readSource("frontend/src/App.vue"),
   ]);
 
@@ -36,7 +36,7 @@ test("following-up panel, i18n strings, header action, and import dialog are wir
   const [panelSource, i18nSource, headerSource, dialogSource, appSource] =
     await Promise.all([
       readSource("frontend/src/components/panels/FollowingUpPanel.vue"),
-      readSource("frontend/src/lib/manager-i18n.ts"),
+      readSource("frontend/src/lib/i18n/secondary.ts"),
       readSource("frontend/src/components/layout/ManagerHeader.vue"),
       readSource("frontend/src/components/dialogs/FollowingUpImportDialog.vue"),
       readSource("frontend/src/App.vue"),

@@ -32,9 +32,9 @@ const favoritesStatusPath = path.join(
   "sync",
   "FavoritesSyncStatusBar.vue",
 );
-const apiPath = path.join(repoRoot, "frontend", "src", "lib", "api.ts");
+const apiPath = path.join(repoRoot, "frontend", "src", "lib", "api", "sync.ts");
 const typesPath = path.join(repoRoot, "frontend", "src", "types.ts");
-const i18nPath = path.join(repoRoot, "frontend", "src", "lib", "manager-i18n.ts");
+const i18nPath = path.join(repoRoot, "frontend", "src", "lib", "i18n", "sync.ts");
 const headerPath = path.join(
   repoRoot,
   "frontend",

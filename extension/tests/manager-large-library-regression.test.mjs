@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
 const backgroundPath = path.join(repoRoot, "extension", "entrypoints", "background.ts");
-const frontendApiPath = path.join(repoRoot, "frontend", "src", "lib", "api.ts");
+const frontendApiPath = path.join(repoRoot, "frontend", "src", "lib", "api", "sync.ts");
 const libraryStorePath = path.join(repoRoot, "frontend", "src", "stores", "library.ts");
 
 test("manager video queries reuse revision-bound local indexes", async () => {

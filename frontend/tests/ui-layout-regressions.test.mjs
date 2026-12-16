@@ -40,11 +40,11 @@ test("manager header accent spans the full width and desktop date fields stay co
 test("manager header labels the Bilibili synchronization action explicitly", async () => {
   const [source, i18n] = await Promise.all([
     readComponentSource(["components", "layout", "ManagerHeader.vue"]),
-    readComponentSource(["lib", "manager-i18n.ts"]),
+    readComponentSource(["lib", "i18n", "common.ts"]),
   ]);
 
   assert.match(source, /@click="emit\('sync-import'\)"/);
-  assert.match(i18n, /"header\.syncImport": \{ "zh-CN": "同步 B 站"/);
+  assert.match(i18n, /"header\.syncImport":\s*\{[\s\S]*?"zh-CN":\s*"同步 B 站"/);
 });
 
 test("manager header keeps the following-up action visually aligned with peer outline buttons", async () => {
@@ -68,7 +68,11 @@ test("manager header uses one active return action outside manager mode", async 
 });
 
 test("unified settings navigates AI, listener, language, theme, and card size", async () => {
-  const source = await readComponentSource(["components", "dialogs", "AiSettingsDialog.vue"]);
+  const [dialogSource, appearanceSource] = await Promise.all([
+    readComponentSource(["components", "dialogs", "AiSettingsDialog.vue"]),
+    readComponentSource(["components", "dialogs", "settings", "SettingsAppearanceTabs.vue"]),
+  ]);
+  const source = `${dialogSource}\n${appearanceSource}`;
 
   for (const value of ["ai", "listener", "language", "theme", "cards"]) {
     assert.match(source, new RegExp(`value="${value}"`));
@@ -81,11 +85,13 @@ test("unified settings navigates AI, listener, language, theme, and card size", 
 });
 
 test("manager header and app remove the AI placeholder entry wiring", async () => {
-  const [headerSource, appSource, i18nSource] = await Promise.all([
+  const [headerSource, appSource, commonI18n, toastsI18n] = await Promise.all([
     readComponentSource(["components", "layout", "ManagerHeader.vue"]),
     readComponentSource(["App.vue"]),
-    readComponentSource(["lib", "manager-i18n.ts"]),
+    readComponentSource(["lib", "i18n", "common.ts"]),
+    readComponentSource(["lib", "i18n", "toasts.ts"]),
   ]);
+  const i18nSource = `${commonI18n}\n${toastsI18n}`;
 
   assert.doesNotMatch(headerSource, /open-ai-placeholder/);
   assert.doesNotMatch(appSource, /handleOpenAiPlaceholder/);
@@ -277,13 +283,18 @@ test("manager toasts use structured copy and the shared BiliShelf status treatme
 
 test("listener settings expose independent Bilibili deletion sync control", async () => {
   const [aiDialog, syncDialog, i18nSource] = await Promise.all([
-    readComponentSource(["components", "dialogs", "AiSettingsDialog.vue"]),
+    readComponentSource([
+      "components",
+      "dialogs",
+      "settings",
+      "SettingsListenerTab.vue",
+    ]),
     readComponentSource([
       "components",
       "dialogs",
       "BidirectionalSyncSettingsDialog.vue",
     ]),
-    readComponentSource(["lib", "manager-i18n.ts"]),
+    readComponentSource(["lib", "i18n", "sync.ts"]),
   ]);
 
   assert.match(aiDialog, /biliDeleteToLocalEnabled/);

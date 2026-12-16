@@ -29,11 +29,11 @@ async function readManagerAppSource() {
 }
 
 async function readManagerI18nSource() {
-  const source = await readFile(
-    path.join(repoRoot, "frontend", "src", "lib", "manager-i18n.ts"),
-    "utf8",
-  );
-  return source.replace(/\r\n/g, "\n");
+  const [commonSource, toastsSource] = await Promise.all([
+    readFile(path.join(repoRoot, "frontend", "src", "lib", "i18n", "common.ts"), "utf8"),
+    readFile(path.join(repoRoot, "frontend", "src", "lib", "i18n", "toasts.ts"), "utf8"),
+  ]);
+  return `${commonSource}\n${toastsSource}`.replace(/\r\n/g, "\n");
 }
 
 test("manager header removes the AI placeholder and exposes unified settings and data actions", async () => {
@@ -50,7 +50,7 @@ test("manager header removes the AI placeholder and exposes unified settings and
   assert.match(headerSource, /@click="emit\('open-settings'\)"/);
   assert.match(headerSource, /<Settings class="h-4 w-4"/);
   assert.match(headerSource, /props\.t\("header\.dataTransfer"\)/);
-  assert.match(i18nSource, /"header\.syncImport": \{ "zh-CN": "同步 B 站"/);
+  assert.match(i18nSource, /"header\.syncImport":\s*\{[\s\S]*?"zh-CN":\s*"同步 B 站"/);
   assert.doesNotMatch(appSource, /@open-ai-placeholder="handleOpenAiPlaceholder"/);
   assert.doesNotMatch(appSource, /function handleOpenAiPlaceholder\(\)/);
   assert.doesNotMatch(appSource, /notifySuccess\(t\("toast\.comingSoon"\)\)/);

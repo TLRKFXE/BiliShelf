@@ -39,14 +39,14 @@ test("manager exposes a responsive saved-comment route and navigation entry", as
 });
 
 test("empty saved-comment view tells users where the Bilibili action lives", async () => {
-  const i18n = await readSource("lib", "manager-i18n.ts");
+  const i18n = await readSource("lib", "i18n", "secondary.ts");
 
   assert.match(i18n, /评论操作栏中的“收藏评论”/);
 });
 
 test("saved-comment manager uses paged API search and explicit local deletion", async () => {
   const [api, app] = await Promise.all([
-    readSource("lib", "api.ts"),
+    readSource("lib", "api", "secondary.ts"),
     readSource("App.vue"),
   ]);
 

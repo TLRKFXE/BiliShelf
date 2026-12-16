@@ -14,7 +14,7 @@ test("article favorites have a paged manager route, panel, and navigation action
     readSource("App.vue"),
     readSource("components", "layout", "ManagerHeader.vue"),
     readSource("components", "panels", "FavoriteArticlesPanel.vue"),
-    readSource("lib", "api.ts"),
+    readSource("lib", "api", "secondary.ts"),
   ]);
 
   assert.match(router, /path: "\/articles"/);
@@ -46,7 +46,7 @@ test("article favorites have a paged manager route, panel, and navigation action
 test("manager header groups article, comment, following-up, and data actions", async () => {
   const [header, i18n] = await Promise.all([
     readSource("components", "layout", "ManagerHeader.vue"),
-    readSource("lib", "manager-i18n.ts"),
+    readSource("lib", "i18n", "common.ts"),
   ]);
 
   assert.match(header, /header\.groupContent/);

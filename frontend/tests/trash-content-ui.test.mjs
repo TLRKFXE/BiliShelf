@@ -13,7 +13,7 @@ test("trash manager separates folders, videos, comments, and articles", async ()
     readSource("components", "panels", "TrashPanel.vue"),
     readSource("App.vue"),
     readSource("stores", "library.ts"),
-    readSource("lib", "api.ts"),
+    readSource("lib", "api", "secondary.ts"),
   ]);
 
   for (const tab of ["folders", "videos", "comments", "articles"]) {
@@ -35,8 +35,8 @@ test("video, comment, and article layouts use independent card widths", async ()
     readSource("App.vue"),
     readSource("components", "panels", "CommentsPanel.vue"),
     readSource("components", "panels", "FavoriteArticlesPanel.vue"),
-    readSource("components", "dialogs", "AiSettingsDialog.vue"),
-    readSource("lib", "manager-i18n.ts"),
+    readSource("components", "dialogs", "settings", "SettingsAppearanceTabs.vue"),
+    readSource("lib", "i18n", "settings.ts"),
   ]);
 
   assert.match(app, /:card-width="commentCardWidth"/);

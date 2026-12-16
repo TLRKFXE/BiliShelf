@@ -105,7 +105,7 @@ test("background sync result and recovery routes expose invalid-video recovery c
 
 test("frontend keeps unreliable invalid-video recovery out of the manager UI", async () => {
   const apiSource = await readFile(
-    path.join(repoRoot, "frontend", "src", "lib", "api.ts"),
+    path.join(repoRoot, "frontend", "src", "lib", "api", "sync.ts"),
     "utf8"
   );
   const appSource = await readFile(
