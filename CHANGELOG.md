@@ -7,14 +7,18 @@ All notable changes to this project will be documented in this file.
 ### Added
 - 升级自动更新检查机制：支持扩展图标 `NEW` 角标提醒、首次桌面通知提示、Popup 内更新横幅、Release Notes 更新内容预览、对应浏览器 `.zip` 直链下载、版本忽略（Skip）与后台自动检查开关。
 - 新增基于 `extension/shared/extension-storage.js` 的跨端存储/API 兼容封装，统一适配 Chrome/Edge 回调风格与 Firefox `browser.*` Promise 风格（合入并完善 PR #25）。
-- 拆分 B 站动态监听配置：支持独立配置「B 站取消收藏同步删除本地记录」（默认开启，Issue #21 / #23）。
+- 拆分 B 站动态监听配置：支持独立开关「B 站取消收藏同步删除本地记录」（默认开启，Issue #21 / #23）。
 - 新增 `.github/workflows/ci.yml`、`.github/workflows/release.yml`、Issue/PR 模板与 `scripts/bump-version.mjs` 版本号统一递进脚本。
+
+### Changed
+- 模块化拆解项目核心大文件：将 `extension/entrypoints/background.ts` 拆分为 `extension/background/*.ts` 领域模块与路由层，将 `extension/content.js` 拆分为 `extension/content/*.js` 功能模块，将 `frontend/src/App.vue` 拆分为 `frontend/src/composables/` 领域 Composables，并同步拆分 `manager-i18n.ts`、`api.ts` 与 `AiSettingsDialog.vue`。
+- 精简 `README.md` / `README.en.md`，将历史版本记录统一迁移至 `CHANGELOG.md`。
 
 ### Fixed
 - 修复 Issue #14：`t.bilibili.com/<ID>` 转发/图文动态统一识别为文章收藏并保留转发动态与嵌入视频信息，同时补全专栏 `cvId` 解析、存储、展示与导出。
-- 修复 Issue #22：兼容 OpenAI-compatible 模型接口的推理字段、JSON 抽取、400/422 `response_format` 降级与 AI 整理重规划重试逻辑。
-- 修复 Firefox MV2 兼容性问题：`injectSyncBridgeScript` 增加 `tabs.executeScript` 回退、`sync-bridge` 改用 JSON 字符串传递 `CustomEvent.detail` 规避 Xray 权限异常、`scheduleBackupReminderAlarm` 改为回调安全调用、修复管理端切换语言未通过 `writeExtensionStorage` 同步的问题。
-- 修复自动更新 jsDelivr 兜底地址在 4 段版本号下失效（`@latest` → `@main`）的问题。
+- 修复 Issue #22：兼容 OpenAI-compatible 模型接口的推理字段与 Gemini thinking 分片、JSON 抽取、400/422 `response_format` 降级与 AI 整理重规划重试逻辑，并优化自定义服务商配置表单。
+- 修复 Firefox MV2 兼容性问题：`injectSyncBridgeScript` 增加 `tabs.executeScript` 回退、`sync-bridge` 改用 JSON 字符串传递 `CustomEvent.detail` 规避 Xray 权限异常、`scheduleBackupReminderAlarm` 改为回调安全调用、修复管理端切换语言未通过 `writeExtensionStorage` 同步及 `innerHTML` 安全补丁扫描范围问题。
+- 修复自动更新 jsDelivr 兜底地址在 4 段版本号下失效（`@latest` → `@main`）以及 Linux 环境下 `folder-playback-runtime` 测试环境变量超限（`E2BIG`）问题。
 
 ## [1.0.1.1] - 2026-10-04
 

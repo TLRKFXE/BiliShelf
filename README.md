@@ -31,7 +31,7 @@ BiliShelf 主要解决这些常见问题：
 - 收藏夹管理：新建、重命名、排序、描述、删除、回收站恢复
 - 收藏夹分组：可为收藏夹设置分组名称，支持分组折叠/展开，未分组收藏夹单独展示
 - AI 整理：可按范围和自然语言要求生成分类方案，确认后事务性应用，并支持快照与撤销
-- 专栏收藏：支持在 B 站专栏页面收藏内容，并使用独立于视频收藏夹的专栏文件夹进行管理
+- 专栏/动态收藏：支持在 B 站专栏、图文与 `t.bilibili.com` 转发动态页面收藏内容（保留转发动态与 `cvId` 信息），并使用独立于视频收藏夹的专栏文件夹管理
 - 评论收藏：支持在视频页、稍后再看页面和专栏页面收藏评论，包括评论图片和原评论链接
 - 自定义标签：支持管理标签，并在收藏时基于已有标签进行补全/选择
 - 标签管理：支持搜索标签，并按名称、使用次数或创建时间升序/降序排列
@@ -48,7 +48,8 @@ BiliShelf 主要解决这些常见问题：
   - 支持从 B 站选择收藏夹同步到本地
   - 按当前列表顺序逐个收藏夹同步，而不是一次性并发全部请求
   - 支持断点续传、自动冷却、降低风控概率的节流策略
-- 收藏动作监听：默认开启，可监听 B 站收藏动作，并自动对账到本地
+- 收藏动作监听：默认开启，可监听 B 站收藏/取消收藏动作并自动对账到本地，支持独立开关是否同步删除本地记录
+- 自动更新提醒：支持对比 GitHub Release 与扩展商店版本，提供扩展图标 `NEW` 角标、桌面通知、Popup 更新说明预览与对应浏览器包直链下载
 - 可查看已收藏视频的卡片详情，一定程度上杜绝视频失效后无法知悉的“怅然若失”
 - 导入/导出：支持 `JSON` / `CSV`
 - WebDAV 备份（使用前建议创建同名目录）：支持配置、测试连通性、上传备份、下载备份与恢复
@@ -129,8 +130,13 @@ pnpm ext:zip:all
 
 ```text
 bili-like/
-├─ frontend/                 # 管理中心前端（Vue 3 + Vite）
-├─ extension/                # 浏览器扩展（WXT）
+├─ frontend/                 # 管理中心前端（Vue 3 + TypeScript + Composables）
+├─ extension/                # 浏览器扩展（WXT：Chrome/Edge MV3 + Firefox MV2）
+│  ├─ background/            # 后台域模块（存储/同步/AI/WebDAV/更新/路由）
+│  └─ content/               # 页面脚本模块（解析/悬浮面板/评论收藏/连播浮层）
+├─ scripts/                  # 版本同步与辅助脚本（bump-version.mjs）
+├─ .github/workflows/        # CI 校验与 Release 自动打包工作流
+├─ CHANGELOG.md
 ├─ README.md
 └─ README.en.md
 ```
@@ -139,7 +145,7 @@ bili-like/
 
 - 前端（`frontend/`）：Vue 3、TypeScript、Vite、Pinia、Vue Router、Tailwind CSS、shadcn-vue、vue-toastification
 - 插件（`extension/`）：WXT（Chrome/Edge MV3 + Firefox MV2 构建）、Background + IndexedDB 本地数据层、Content/Popup（TS/JS）
-- 构建与工具链：pnpm、tsup、tsx、Vite、WXT
+- 构建与工程化：pnpm、Vite、WXT、Node.js Test Runner、GitHub Actions CI/CD
 
 ## 感谢支持
 
