@@ -43,6 +43,7 @@ jobs:
 
       - name: Typecheck extension and frontend
         run: |
+          pnpm --dir extension exec wxt prepare
           pnpm --dir extension exec tsc --noEmit
           pnpm --dir frontend exec vue-tsc --noEmit
 
