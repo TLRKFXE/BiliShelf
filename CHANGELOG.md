@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-16
+
 ### Added
 - 升级自动更新检查机制：支持扩展图标 `NEW` 角标提醒、首次桌面通知提示、Popup 内更新横幅、Release Notes 更新内容预览、对应浏览器 `.zip` 直链下载、版本忽略（Skip）与后台自动检查开关。
 - 新增基于 `extension/shared/extension-storage.js` 的跨端存储/API 兼容封装，统一适配 Chrome/Edge 回调风格与 Firefox `browser.*` Promise 风格（合入并完善 PR #25）。
