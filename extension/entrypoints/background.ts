@@ -90,10 +90,19 @@ import type {
   VideoAiAnalysisRecord as SharedVideoAiAnalysisRecord,
 } from "../shared/ai-state.js";
 import {
+  compareExtensionVersions,
+  formatReleaseNotesSummary,
   normalizeExtensionVersion,
+  pickChannelAssetDownloadUrl,
   resolveExtensionReleaseChannel,
   resolveExtensionUpdateAvailability,
 } from "../shared/extension-update.js";
+import {
+  getExtensionStorageArea,
+  invokeExtensionApi,
+  promisifyStorageArea,
+} from "../shared/extension-storage.js";
+import type { StorageAreaLike } from "../shared/extension-storage.js";
 
 type FolderRecord = {
   id: number;
@@ -226,6 +235,7 @@ type TagEnrichmentMeta = {
 
 type BidirectionalSyncMeta = {
   biliToLocalEnabled: boolean;
+  biliDeleteToLocalEnabled: boolean;
   localToBiliEnabled: boolean;
   updatedAt: number;
 };
@@ -413,6 +423,9 @@ type ExtensionReleaseEntry = {
   version: string | null;
   label: string | null;
   url: string | null;
+  publishedAt?: number | null;
+  releaseNotes?: string | null;
+  assets?: Partial<Record<ExtensionReleaseChannel, string>>;
 };
 
 type ExtensionReleaseDocument = {
@@ -432,6 +445,9 @@ type ExtensionUpdateState = {
   lastError: string | null;
   release: ExtensionReleaseDocument | null;
   notice: ExtensionUpdateNotice | null;
+  autoCheckEnabled: boolean;
+  ignoredVersion: string | null;
+  lastNotifiedVersion: string | null;
 };
 
 type ExtensionUpdateStatus = {
@@ -447,6 +463,13 @@ type ExtensionUpdateStatus = {
   latestVersion: string;
   latestLabel: string;
   updateAvailable: boolean;
+  ignored: boolean;
+  ignoredVersion: string | null;
+  hasActionableUpdate: boolean;
+  autoCheckEnabled: boolean;
+  publishedAt: number | null;
+  releaseNotes: string | null;
+  downloadUrl: string | null;
   storeUpdateAvailable: boolean;
   githubUpdateAvailable: boolean;
   storePending: boolean;
@@ -488,66 +511,6 @@ type FolderPlaybackCursor = {
   bvid?: unknown;
 };
 
-type StorageAreaLike = {
-  get: (keys: string[] | string) => Promise<Record<string, unknown>>;
-  set: (items: Record<string, unknown>) => Promise<void>;
-  remove: (keys: string[] | string) => Promise<void>;
-};
-
-// `chrome.storage.local` is callback-based in some hosts (notably Firefox's
-// `chrome.*` namespace), where calling a method without a callback returns
-// `undefined` rather than a Promise. Normalize both shapes so every call site
-// can `await` the result unconditionally.
-function promisifyStorageArea(rawArea: unknown): StorageAreaLike | undefined {
-  const area = rawArea as
-    | {
-        get?: (arg: unknown, callback?: (value?: unknown) => void) => unknown;
-        set?: (arg: unknown, callback?: (value?: unknown) => void) => unknown;
-        remove?: (arg: unknown, callback?: (value?: unknown) => void) => unknown;
-      }
-    | undefined;
-  if (!area || typeof area.get !== "function") return undefined;
-
-  const invoke = (method: "get" | "set" | "remove", arg: unknown) =>
-    new Promise<unknown>((resolve, reject) => {
-      let settled = false;
-      const done = (value?: unknown) => {
-        if (settled) return;
-        settled = true;
-        resolve(value ?? {});
-      };
-      const fail = (error: unknown) => {
-        if (settled) return;
-        settled = true;
-        reject(error);
-      };
-      try {
-        const returned = area[method]?.(arg, done);
-        if (returned && typeof (returned as Promise<unknown>).then === "function") {
-          (returned as Promise<unknown>).then(done, fail);
-        } else if (returned !== undefined) {
-          done(returned);
-        }
-      } catch (error) {
-        fail(error);
-      }
-    });
-
-  return {
-    get: async (keys) => (await invoke("get", keys)) as Record<string, unknown>,
-    set: async (items) => {
-      await invoke("set", items);
-    },
-    remove: async (keys) => {
-      await invoke("remove", keys);
-    },
-  };
-}
-
-function getExtensionStorageArea() {
-  return promisifyStorageArea(chrome.storage?.local);
-}
-
 const DB_NAME = "bilishelf-local-db";
 const DB_VERSION = 1;
 const STORE_NAME = "kv";
@@ -575,6 +538,7 @@ const BACKUP_REMINDER_STORAGE_KEY = "bilishelf-backup-reminder-v1";
 const BACKUP_REMINDER_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 const BACKUP_REMINDER_CHECK_INTERVAL_MINUTES = 60;
 const EXTENSION_UPDATE_ALARM = "bilishelf-extension-update-check";
+const EXTENSION_UPDATE_NOTIFICATION_ID = "bilishelf-extension-update";
 // v3 drops cached metadata produced by the old release-channels source.
 const EXTENSION_UPDATE_STATE_KEY = "extension-update-state-v3";
 const EXTENSION_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -596,7 +560,7 @@ const EXTENSION_UPDATE_GITHUB_ATOM_URL =
 const EXTENSION_UPDATE_GITHUB_PROXY_ATOM_URL =
   "https://gh-proxy.com/https://github.com/TLRKFXE/BiliShelf/releases.atom";
 const EXTENSION_UPDATE_GITHUB_CDN_PACKAGE_URL =
-  "https://cdn.jsdelivr.net/gh/TLRKFXE/BiliShelf@latest/extension/package.json";
+  "https://cdn.jsdelivr.net/gh/TLRKFXE/BiliShelf@main/extension/package.json";
 const EXTENSION_UPDATE_REQUEST_TIMEOUT_MS = 12_000;
 const GITHUB_REPOSITORY_URL = "https://github.com/TLRKFXE/BiliShelf";
 const GITHUB_RELEASES_URL = `${GITHUB_REPOSITORY_URL}/releases`;
@@ -946,9 +910,14 @@ function normalizeBiliToLocalEnabled(value: unknown) {
   return typeof value === "boolean" ? value : true;
 }
 
+function normalizeBiliDeleteToLocalEnabled(value: unknown) {
+  return typeof value === "boolean" ? value : true;
+}
+
 function defaultBidirectionalSyncMeta(): BidirectionalSyncMeta {
   return {
     biliToLocalEnabled: true,
+    biliDeleteToLocalEnabled: true,
     localToBiliEnabled: false,
     updatedAt: now(),
   };
@@ -1794,16 +1763,42 @@ function normalizeUpdateUrl(value: unknown) {
   }
 }
 
+function normalizeReleaseAssets(
+  raw: unknown,
+): Partial<Record<ExtensionReleaseChannel, string>> {
+  const source =
+    raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const assets: Partial<Record<ExtensionReleaseChannel, string>> = {};
+  for (const channel of ["chrome", "edge", "firefox"] as const) {
+    const url = normalizeUpdateUrl(source[channel]);
+    if (url) assets[channel] = url;
+  }
+  return assets;
+}
+
 function normalizeReleaseEntry(
   raw: unknown,
   fallback: ExtensionReleaseEntry,
 ): ExtensionReleaseEntry {
   const source =
     raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const rawPublishedAt = toIntOrNull(source.publishedAt);
+  const rawNotes =
+    typeof source.releaseNotes === "string" ? source.releaseNotes.trim() : "";
+  const assets = normalizeReleaseAssets(source.assets);
+  const fallbackAssets = fallback.assets ?? {};
   return {
     version: normalizeText(source.version) || fallback.version,
     label: normalizeText(source.label) || fallback.label,
     url: normalizeUpdateUrl(source.url) ?? fallback.url,
+    publishedAt: rawPublishedAt ?? fallback.publishedAt ?? null,
+    releaseNotes: rawNotes || fallback.releaseNotes || null,
+    assets:
+      Object.keys(assets).length > 0
+        ? assets
+        : Object.keys(fallbackAssets).length > 0
+          ? fallbackAssets
+          : undefined,
   };
 }
 
@@ -1855,6 +1850,9 @@ function normalizeExtensionUpdateState(raw: unknown): ExtensionUpdateState {
     lastError: normalizeText(source.lastError) || null,
     release: normalizeExtensionReleaseDocument(source.release),
     notice,
+    autoCheckEnabled: source.autoCheckEnabled !== false,
+    ignoredVersion: normalizeExtensionVersion(source.ignoredVersion),
+    lastNotifiedVersion: normalizeExtensionVersion(source.lastNotifiedVersion),
   };
 }
 
@@ -1886,7 +1884,9 @@ function buildExtensionUpdateStatus(
     githubVersion: github.version,
     githubLabel: github.label,
     githubUrl: github.url ?? GITHUB_RELEASES_URL,
+    ignoredVersion: state.ignoredVersion,
   });
+  const downloadUrl = github.assets?.[channel] ?? null;
   return {
     ...availability,
     preferredUrl: availability.preferredUrl ?? GITHUB_RELEASES_URL,
@@ -1896,6 +1896,10 @@ function buildExtensionUpdateStatus(
     storeUrl: store.url,
     githubLabel: github.label,
     githubUrl: github.url ?? GITHUB_RELEASES_URL,
+    autoCheckEnabled: state.autoCheckEnabled !== false,
+    publishedAt: github.publishedAt ?? null,
+    releaseNotes: github.releaseNotes ?? null,
+    downloadUrl,
     repositoryUrl: GITHUB_REPOSITORY_URL,
     releasesUrl: GITHUB_RELEASES_URL,
     notice: state.notice,
@@ -2008,11 +2012,22 @@ async function fetchLatestGithubReleaseEntry(): Promise<ExtensionReleaseEntry> {
     const payload = (await response.json()) as Record<string, unknown>;
     const version = normalizeText(payload.tag_name);
     if (!version) throw new Error("GitHub latest release has no tag");
+    const publishedTimestamp = Date.parse(String(payload.published_at || ""));
+    const assets: Partial<Record<ExtensionReleaseChannel, string>> = {};
+    for (const channel of ["chrome", "edge", "firefox"] as const) {
+      const assetUrl = pickChannelAssetDownloadUrl(payload.assets, channel);
+      if (assetUrl) assets[channel] = assetUrl;
+    }
     return normalizeReleaseEntry(
       {
         version,
         label: version,
         url: normalizeUpdateUrl(payload.html_url) ?? GITHUB_RELEASES_URL,
+        publishedAt: Number.isFinite(publishedTimestamp)
+          ? publishedTimestamp
+          : null,
+        releaseNotes: formatReleaseNotesSummary(payload.body),
+        assets,
       },
       defaultExtensionReleaseDocument().github,
     );
@@ -2040,11 +2055,27 @@ async function fetchLatestGithubReleaseEntry(): Promise<ExtensionReleaseEntry> {
       firstEntry.match(/<link\b[^>]*\bhref=["']([^"']+)["']/i)?.[1] ?? "";
     const version = link.match(/\/tag\/([^/?#]+)/i)?.[1] ?? "";
     if (!version) throw new Error("GitHub release feed has no tag");
+    const updatedRaw =
+      firstEntry.match(/<updated>([^<]+)<\/updated>/i)?.[1] ?? "";
+    const updatedTimestamp = Date.parse(updatedRaw);
+    const contentRaw =
+      firstEntry.match(/<content\b[^>]*>([\s\S]*?)<\/content>/i)?.[1] ?? "";
+    const decodedNotes = contentRaw
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&")
+      .replace(/\s+\n/g, "\n");
     return normalizeReleaseEntry(
       {
         version,
         label: version,
         url: normalizeUpdateUrl(link) ?? GITHUB_RELEASES_URL,
+        publishedAt: Number.isFinite(updatedTimestamp)
+          ? updatedTimestamp
+          : null,
+        releaseNotes: formatReleaseNotesSummary(decodedNotes),
       },
       defaultExtensionReleaseDocument().github,
     );
@@ -2093,13 +2124,112 @@ async function readExtensionUpdateState() {
   );
 }
 
-async function checkExtensionUpdate(force = false) {
+type ActionBadgeApi = {
+  setBadgeText?: (details: { text: string }) => Promise<void> | void;
+  setBadgeBackgroundColor?: (details: { color: string }) => Promise<void> | void;
+  setBadgeTextColor?: (details: { color: string }) => Promise<void> | void;
+};
+
+function resolveExtensionActionApi(): ActionBadgeApi | null {
+  const g = globalThis as {
+    browser?: { action?: ActionBadgeApi; browserAction?: ActionBadgeApi };
+    chrome?: { action?: ActionBadgeApi; browserAction?: ActionBadgeApi };
+  };
+  return (
+    g.browser?.action ??
+    g.browser?.browserAction ??
+    g.chrome?.action ??
+    g.chrome?.browserAction ??
+    null
+  );
+}
+
+async function syncExtensionUpdateBadge(status: ExtensionUpdateStatus) {
+  const actionApi = resolveExtensionActionApi();
+  if (!actionApi?.setBadgeText) return;
+  try {
+    if (status.hasActionableUpdate) {
+      await Promise.resolve(actionApi.setBadgeText({ text: "NEW" }));
+      if (actionApi.setBadgeBackgroundColor) {
+        await Promise.resolve(
+          actionApi.setBadgeBackgroundColor({ color: "#d97706" }),
+        );
+      }
+      if (actionApi.setBadgeTextColor) {
+        await Promise.resolve(
+          actionApi.setBadgeTextColor({ color: "#ffffff" }),
+        );
+      }
+    } else {
+      await Promise.resolve(actionApi.setBadgeText({ text: "" }));
+    }
+  } catch {
+    // Ignore badge API errors on hosts without toolbar action support.
+  }
+}
+
+async function maybeNotifyExtensionUpdate(
+  state: ExtensionUpdateState,
+  status: ExtensionUpdateStatus,
+) {
+  if (!status.hasActionableUpdate) return false;
+  if (status.currentVersion === "0.0.0") return false;
+  if (state.lastNotifiedVersion === status.latestVersion) return false;
+  if (!chrome.notifications?.create) return false;
+
+  const isZh = Boolean(
+    chrome.i18n?.getUILanguage?.().toLowerCase().startsWith("zh"),
+  );
+  const title = isZh
+    ? `发现 BiliShelf 新版本 ${status.latestLabel}`
+    : `BiliShelf ${status.latestLabel} available`;
+  const message = status.storeUpdateAvailable
+    ? isZh
+      ? "扩展商店已同步发布新版本，点击查看更新。"
+      : "A new version is available on the extension store. Click to view."
+    : status.storePending
+      ? isZh
+        ? "GitHub 已发布新版（商店审核中），点击查看更新详情。"
+        : "A new GitHub release is available (store review pending). Click for details."
+      : isZh
+        ? "GitHub 已发布新版本，点击查看更新详情。"
+        : "A new release is available on GitHub. Click for details.";
+
+  state.lastNotifiedVersion = status.latestVersion;
+  await writeStoredValues([{ key: EXTENSION_UPDATE_STATE_KEY, value: state }]);
+  try {
+    chrome.notifications.create(EXTENSION_UPDATE_NOTIFICATION_ID, {
+      type: "basic",
+      iconUrl: chrome.runtime.getURL("icons/128.png"),
+      title,
+      message,
+      priority: 1,
+    });
+  } catch {
+    // Ignore notification failures on unsupported environments.
+  }
+  return true;
+}
+
+async function checkExtensionUpdate(
+  force = false,
+  options: { respectAutoSetting?: boolean; notify?: boolean } = {},
+) {
   const current = await readExtensionUpdateState();
+  if (!force && options.respectAutoSetting && !current.autoCheckEnabled) {
+    const cachedStatus = buildExtensionUpdateStatus(current);
+    await syncExtensionUpdateBadge(cachedStatus);
+    return cachedStatus;
+  }
   const due =
     force ||
     !current.release ||
     Date.now() - current.lastCheckedAt >= EXTENSION_UPDATE_CHECK_INTERVAL_MS;
-  if (!due) return buildExtensionUpdateStatus(current);
+  if (!due) {
+    const cachedStatus = buildExtensionUpdateStatus(current);
+    await syncExtensionUpdateBadge(cachedStatus);
+    return cachedStatus;
+  }
 
   const next = { ...current, lastCheckedAt: Date.now() };
   try {
@@ -2110,14 +2240,57 @@ async function checkExtensionUpdate(force = false) {
     next.lastError = error instanceof Error ? error.message : String(error);
   }
   await writeStoredValues([{ key: EXTENSION_UPDATE_STATE_KEY, value: next }]);
-  return buildExtensionUpdateStatus(next);
+  const status = buildExtensionUpdateStatus(next);
+  await syncExtensionUpdateBadge(status);
+  if (options.notify) {
+    await maybeNotifyExtensionUpdate(next, status);
+  }
+  return status;
+}
+
+async function dismissExtensionUpdate(versionInput?: unknown) {
+  const state = await readExtensionUpdateState();
+  const currentStatus = buildExtensionUpdateStatus(state);
+  const targetVersion =
+    normalizeExtensionVersion(versionInput) ??
+    normalizeExtensionVersion(currentStatus.latestVersion);
+  state.ignoredVersion = targetVersion;
+  await writeStoredValues([{ key: EXTENSION_UPDATE_STATE_KEY, value: state }]);
+  const nextStatus = buildExtensionUpdateStatus(state);
+  await syncExtensionUpdateBadge(nextStatus);
+  return nextStatus;
+}
+
+async function clearDismissedExtensionUpdate() {
+  const state = await readExtensionUpdateState();
+  state.ignoredVersion = null;
+  await writeStoredValues([{ key: EXTENSION_UPDATE_STATE_KEY, value: state }]);
+  const nextStatus = buildExtensionUpdateStatus(state);
+  await syncExtensionUpdateBadge(nextStatus);
+  return nextStatus;
+}
+
+async function updateExtensionUpdateSettings(autoCheckEnabled: boolean) {
+  const state = await readExtensionUpdateState();
+  state.autoCheckEnabled = Boolean(autoCheckEnabled);
+  await writeStoredValues([{ key: EXTENSION_UPDATE_STATE_KEY, value: state }]);
+  if (state.autoCheckEnabled) {
+    scheduleExtensionUpdateCheckAlarm();
+  } else if (chrome.alarms?.clear) {
+    chrome.alarms.clear(EXTENSION_UPDATE_ALARM);
+  }
+  const status = buildExtensionUpdateStatus(state);
+  await syncExtensionUpdateBadge(status);
+  return status;
 }
 
 async function acknowledgeExtensionUpdateNotice() {
   const state = await readExtensionUpdateState();
   state.notice = null;
   await writeStoredValues([{ key: EXTENSION_UPDATE_STATE_KEY, value: state }]);
-  return buildExtensionUpdateStatus(state);
+  const status = buildExtensionUpdateStatus(state);
+  await syncExtensionUpdateBadge(status);
+  return status;
 }
 
 async function recordExtensionUpdate(previousVersion: unknown) {
@@ -2130,7 +2303,20 @@ async function recordExtensionUpdate(previousVersion: unknown) {
     currentVersion: current,
     installedAt: Date.now(),
   };
+  if (
+    state.ignoredVersion &&
+    compareExtensionVersions(current, state.ignoredVersion) >= 0
+  ) {
+    state.ignoredVersion = null;
+  }
+  if (
+    state.lastNotifiedVersion &&
+    compareExtensionVersions(current, state.lastNotifiedVersion) >= 0
+  ) {
+    state.lastNotifiedVersion = null;
+  }
   await writeStoredValues([{ key: EXTENSION_UPDATE_STATE_KEY, value: state }]);
+  await syncExtensionUpdateBadge(buildExtensionUpdateStatus(state));
 }
 
 function scheduleExtensionUpdateCheckAlarm() {
@@ -2398,6 +2584,9 @@ async function readState() {
           bidirectionalSync: {
             biliToLocalEnabled: normalizeBiliToLocalEnabled(
               raw.syncMeta?.bidirectionalSync?.biliToLocalEnabled,
+            ),
+            biliDeleteToLocalEnabled: normalizeBiliDeleteToLocalEnabled(
+              raw.syncMeta?.bidirectionalSync?.biliDeleteToLocalEnabled,
             ),
             localToBiliEnabled: false,
             updatedAt: toInt(
@@ -3100,7 +3289,9 @@ function listTagsWithUsageCounts(
 }
 
 function getPlaybackStorageArea(storage?: StorageAreaLike) {
-  const resolved = storage ?? getExtensionStorageArea();
+  const resolved = storage
+    ? promisifyStorageArea(storage)
+    : getExtensionStorageArea();
   if (!resolved) {
     throw new Error("chrome.storage.local is unavailable");
   }
@@ -4121,7 +4312,12 @@ function getAllCookies(
     };
 
     try {
-      const maybePromise = getAll(details, (cookies) => finish(cookies));
+      const maybePromise = getAll.call(api, details, (cookies) => {
+        void (
+          globalThis as { chrome?: { runtime?: { lastError?: unknown } } }
+        ).chrome?.runtime?.lastError;
+        finish(cookies);
+      });
       if (
         maybePromise &&
         typeof (maybePromise as Promise<CookieLike[]>).then === "function"
@@ -4143,12 +4339,15 @@ function getAllCookies(
 }
 
 async function findBilibiliTabContext() {
-  const tabs = await chrome.tabs.query({
-    url: ["https://*.bilibili.com/*", "http://*.bilibili.com/*"],
-  });
+  const tabs = await invokeExtensionApi<chrome.tabs.Tab[] | undefined>(
+    chrome.tabs,
+    "query",
+    [{ url: ["https://*.bilibili.com/*", "http://*.bilibili.com/*"] }],
+  );
+  const list = Array.isArray(tabs) ? tabs : [];
   return (
-    tabs.find((tab) => tab.active && typeof tab.id === "number") ??
-    tabs.find((tab) => typeof tab.id === "number") ??
+    list.find((tab) => tab.active && typeof tab.id === "number") ??
+    list.find((tab) => typeof tab.id === "number") ??
     null
   );
 }
@@ -4234,13 +4433,36 @@ function isMissingReceiverError(error: unknown) {
 }
 
 async function injectSyncBridgeScript(tabId: number) {
-  if (!chrome.scripting?.executeScript) {
-    throw new Error("chrome.scripting is unavailable");
+  if (typeof chrome.scripting?.executeScript === "function") {
+    await invokeExtensionApi(chrome.scripting, "executeScript", [
+      {
+        target: { tabId },
+        files: ["content-scripts/sync-bridge.js"],
+      },
+    ]);
+    return;
   }
-  await chrome.scripting.executeScript({
-    target: { tabId },
-    files: ["content-scripts/sync-bridge.js"],
-  });
+
+  const tabsApi =
+    (
+      globalThis as {
+        browser?: { tabs?: { executeScript?: (...args: unknown[]) => unknown } };
+      }
+    ).browser?.tabs ??
+    (chrome.tabs as
+      | (typeof chrome.tabs & {
+          executeScript?: (...args: unknown[]) => unknown;
+        })
+      | undefined);
+  if (tabsApi?.executeScript) {
+    await invokeExtensionApi(tabsApi, "executeScript", [
+      tabId,
+      { file: "content-scripts/sync-bridge.js" },
+    ]);
+    return;
+  }
+
+  throw new Error("chrome.scripting is unavailable");
 }
 
 async function findBilibiliTabId() {
@@ -4822,6 +5044,10 @@ function ensureBidirectionalSyncMeta(state: LocalState) {
   if (!state.syncMeta.bidirectionalSync) {
     state.syncMeta.bidirectionalSync = defaultBidirectionalSyncMeta();
   }
+  state.syncMeta.bidirectionalSync.biliDeleteToLocalEnabled =
+    normalizeBiliDeleteToLocalEnabled(
+      state.syncMeta.bidirectionalSync.biliDeleteToLocalEnabled,
+    );
   if (!state.syncMeta.webdav) {
     state.syncMeta.webdav = defaultWebDavMeta();
   }
@@ -5478,14 +5704,39 @@ async function processAiOrganizerPlanning(task: AiOrganizerTaskRecord) {
   const prompt = buildAiOrganizerTaxonomyPrompt(
     buildAiOrganizerTaxonomyInput(snapshot.state, task),
   );
-  const payload = await requestAiOrganizerJson(aiMeta, prompt, {
-    maxTokens: 4096,
-    temperature: 0.15,
-  });
-  const normalizedTaxonomy = normalizeAiOrganizerTaxonomy(
-    payload,
-    task.config.folderCount,
-  );
+  let normalizedTaxonomy: AiOrganizerTaxonomyItem[];
+  try {
+    const payload = await requestAiOrganizerJson(aiMeta, prompt, {
+      maxTokens: 8192,
+      temperature: 0.15,
+    });
+    normalizedTaxonomy = normalizeAiOrganizerTaxonomy(
+      payload,
+      task.config.folderCount,
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const isFormatError =
+      error instanceof SyntaxError ||
+      message.includes("AI response did not contain JSON") ||
+      message.includes("AI response was empty") ||
+      message.includes("AI taxonomy response did not contain enough valid folders");
+    if (!isFormatError) throw error;
+
+    const retryPrompt = [
+      prompt,
+      "FORMAT_FIX_REMINDER",
+      'Your previous response did not match the required JSON format. Output ONLY one raw JSON object (no markdown fences, no commentary) with at least 2 folders matching {"folders":[{"key":"short-ascii-key","name":"folder name","description":"scope"}]}.',
+    ].join("\n");
+    const retryPayload = await requestAiOrganizerJson(aiMeta, retryPrompt, {
+      maxTokens: 8192,
+      temperature: 0,
+    });
+    normalizedTaxonomy = normalizeAiOrganizerTaxonomy(
+      retryPayload,
+      task.config.folderCount,
+    );
+  }
   const resolvedNames = resolveAiOrganizerFolderNames(
     normalizedTaxonomy,
     snapshot.state.folders,
@@ -5540,7 +5791,7 @@ async function processAiOrganizerBatch(task: AiOrganizerTaskRecord) {
     instructions: task.config.instructions,
   });
   const payload = await requestAiOrganizerJson(aiMeta, prompt, {
-    maxTokens: 4096,
+    maxTokens: 8192,
     temperature: 0.1,
   });
   const normalized = normalizeAiOrganizerAssignments(
@@ -7270,8 +7521,10 @@ async function pullSingleFavoriteVideoFromBiliToLocal(
       continue;
     }
   }
+  const deleteSyncEnabled =
+    ensureBidirectionalSyncMeta(state).biliDeleteToLocalEnabled;
   let folderLinksRemoved = 0;
-  if (reconciledRemoteFolderIdSet.size > 0) {
+  if (deleteSyncEnabled && reconciledRemoteFolderIdSet.size > 0) {
     state.folderItems = state.folderItems.filter((item) => {
       if (item.videoId !== video.id) return true;
       if (!reconciledRemoteFolderIdSet.has(item.folderId)) return true;
@@ -7990,7 +8243,9 @@ async function syncFromBilibiliToState(
         const confirmedRemovalKeys = new Set(
           omittedKeys.filter((key) => priorCandidates.has(key)),
         );
-        if (confirmedRemovalKeys.size > 0) {
+        const deleteSyncEnabled =
+          ensureBidirectionalSyncMeta(state).biliDeleteToLocalEnabled;
+        if (deleteSyncEnabled && confirmedRemovalKeys.size > 0) {
           state.folderItems = state.folderItems.filter((item) => {
             if (item.folderId !== localFolder.id) return true;
             const video = state.videos.find(
@@ -8003,7 +8258,8 @@ async function syncFromBilibiliToState(
           });
           markOrphanVideosDeleted(state);
         }
-        deletionCandidatesByFolder[String(remoteFolder.remoteId)] = omittedKeys;
+        deletionCandidatesByFolder[String(remoteFolder.remoteId)] =
+          deleteSyncEnabled ? omittedKeys : [];
         if (job) {
           job.completedRemoteFolderIds = Array.from(
             new Set([...job.completedRemoteFolderIds, remoteFolder.remoteId]),
@@ -8179,17 +8435,15 @@ async function importFollowingUpsToState(initialState: LocalState) {
   let current = 0;
   let failed = 0;
   let page = 1;
+  const nav = await fetchBiliJson<{ isLogin?: boolean; mid?: number }>(
+    BILI_NAV_API,
+    "nav",
+  );
+  const vmid = String(nav.mid ?? 0);
 
   while (true) {
     const query = new URLSearchParams({
-      vmid: String(
-        (
-          await fetchBiliJson<{ isLogin?: boolean; mid?: number }>(
-            BILI_NAV_API,
-            "nav",
-          )
-        ).mid ?? 0,
-      ),
+      vmid,
       pn: String(page),
       ps: String(BILI_FOLLOWING_UPS_PAGE_SIZE),
       order: "desc",
@@ -9266,6 +9520,11 @@ function queryFavoriteArticles(state: LocalState, params: URLSearchParams) {
         article.content,
         article.authorName,
         article.opusId,
+        article.cvId,
+        article.origAuthorName,
+        article.origContent,
+        article.embeddedVideo?.bvid,
+        article.embeddedVideo?.title,
       ].some((value) =>
         normalizeText(value).toLocaleLowerCase().includes(keyword),
       );
@@ -9562,8 +9821,12 @@ export function shouldShowExtensionBackupReminder(options: {
 
 async function scheduleBackupReminderAlarm() {
   if (!chrome.alarms?.create) return;
-  if (chrome.alarms.get) {
-    const existing = await chrome.alarms.get(BACKUP_REMINDER_ALARM);
+  if (typeof chrome.alarms.get === "function") {
+    const existing = await invokeExtensionApi<chrome.alarms.Alarm | undefined>(
+      chrome.alarms,
+      "get",
+      [BACKUP_REMINDER_ALARM],
+    );
     if (existing) return;
   }
   chrome.alarms.create(BACKUP_REMINDER_ALARM, {
@@ -9620,6 +9883,9 @@ function handleReadOnlyApi(
     const settings = state.syncMeta?.bidirectionalSync;
     return ok({
       biliToLocalEnabled: Boolean(settings?.biliToLocalEnabled),
+      biliDeleteToLocalEnabled: normalizeBiliDeleteToLocalEnabled(
+        settings?.biliDeleteToLocalEnabled,
+      ),
       localToBiliEnabled: false,
       updatedAt: toInt(settings?.updatedAt, 0),
     });
@@ -9828,13 +10094,24 @@ async function handleApi(request: LocalApiRequest): Promise<ApiResult> {
     // Fast-path status endpoints must bypass withState queue, otherwise
     // long-running sync tasks block polling and trigger frontend timeouts.
     if (method === "GET" && path === "/app/update/status") {
-      return ok(await checkExtensionUpdate(false));
+      return ok(await checkExtensionUpdate(false, { respectAutoSetting: true }));
     }
     if (method === "POST" && path === "/app/update/check") {
       return ok(await checkExtensionUpdate(true));
     }
     if (method === "POST" && path === "/app/update/acknowledge") {
       return ok(await acknowledgeExtensionUpdateNotice());
+    }
+    if (method === "POST" && path === "/app/update/dismiss") {
+      return ok(await dismissExtensionUpdate(body.version));
+    }
+    if (method === "POST" && path === "/app/update/clear-dismiss") {
+      return ok(await clearDismissedExtensionUpdate());
+    }
+    if (method === "POST" && path === "/app/update/settings") {
+      return ok(
+        await updateExtensionUpdateSettings(body.autoCheckEnabled !== false),
+      );
     }
     if (method === "GET" && path === "/ai/organizer/status") {
       return ok(buildAiOrganizerStatus(await readAiOrganizerTask()));
@@ -10155,14 +10432,16 @@ async function handleApi(request: LocalApiRequest): Promise<ApiResult> {
         if (
           request.openTab === true &&
           payload.firstItem?.url &&
-          chrome.tabs?.create
+          typeof chrome.tabs?.create === "function"
         ) {
           try {
-            await chrome.tabs.create({
-              url:
-                markFolderPlaybackUrl(payload.firstItem.url) ||
-                payload.firstItem.url,
-            });
+            await invokeExtensionApi(chrome.tabs, "create", [
+              {
+                url:
+                  markFolderPlaybackUrl(payload.firstItem.url) ||
+                  payload.firstItem.url,
+              },
+            ]);
             opened = true;
           } catch (error) {
             // The queue is already persisted; report the tab failure without
@@ -10292,6 +10571,9 @@ async function handleApi(request: LocalApiRequest): Promise<ApiResult> {
           const meta = ensureBidirectionalSyncMeta(state);
           return ok({
             biliToLocalEnabled: meta.biliToLocalEnabled,
+            biliDeleteToLocalEnabled: normalizeBiliDeleteToLocalEnabled(
+              meta.biliDeleteToLocalEnabled,
+            ),
             localToBiliEnabled: false,
             updatedAt: meta.updatedAt,
           });
@@ -10387,10 +10669,21 @@ async function handleApi(request: LocalApiRequest): Promise<ApiResult> {
           ) {
             meta.biliToLocalEnabled = Boolean(body.biliToLocalEnabled);
           }
+          if (
+            Object.prototype.hasOwnProperty.call(
+              body,
+              "biliDeleteToLocalEnabled",
+            )
+          ) {
+            meta.biliDeleteToLocalEnabled = Boolean(
+              body.biliDeleteToLocalEnabled,
+            );
+          }
           meta.localToBiliEnabled = false;
           meta.updatedAt = now();
           return ok({
             biliToLocalEnabled: meta.biliToLocalEnabled,
+            biliDeleteToLocalEnabled: meta.biliDeleteToLocalEnabled,
             localToBiliEnabled: false,
             updatedAt: meta.updatedAt,
           });
@@ -11819,10 +12112,19 @@ async function handleApi(request: LocalApiRequest): Promise<ApiResult> {
 }
 
 export default defineBackground(() => {
-  scheduleExtensionUpdateCheckAlarm();
-  void checkExtensionUpdate(false).catch((error) => {
-    console.warn("[extension-update] initial check failed:", error);
-  });
+  void readExtensionUpdateState()
+    .then(async (state) => {
+      if (state.autoCheckEnabled) {
+        scheduleExtensionUpdateCheckAlarm();
+      }
+      await checkExtensionUpdate(false, {
+        respectAutoSetting: true,
+        notify: true,
+      });
+    })
+    .catch((error) => {
+      console.warn("[extension-update] initial check failed:", error);
+    });
   void scheduleBackupReminderAlarm().catch((error) => {
     console.warn("[backup-reminder] alarm setup failed:", error);
   });
@@ -11855,7 +12157,10 @@ export default defineBackground(() => {
   if (chrome.alarms?.onAlarm) {
     chrome.alarms.onAlarm.addListener((alarm) => {
       if (alarm.name === EXTENSION_UPDATE_ALARM) {
-        void checkExtensionUpdate(false).catch((error) => {
+        void checkExtensionUpdate(false, {
+          respectAutoSetting: true,
+          notify: true,
+        }).catch((error) => {
           console.warn("[extension-update] scheduled check failed:", error);
         });
         return;
@@ -11910,6 +12215,19 @@ export default defineBackground(() => {
   }
 
   chrome.notifications?.onClicked?.addListener((notificationId) => {
+    if (notificationId === EXTENSION_UPDATE_NOTIFICATION_ID) {
+      chrome.notifications?.clear?.(notificationId);
+      void readExtensionUpdateState()
+        .then(async (state) => {
+          const status = buildExtensionUpdateStatus(state);
+          const url = status.preferredUrl || status.releasesUrl;
+          if (url && typeof chrome.tabs?.create === "function") {
+            await invokeExtensionApi(chrome.tabs, "create", [{ url }]);
+          }
+        })
+        .catch(() => undefined);
+      return;
+    }
     if (notificationId !== BACKUP_REMINDER_NOTIFICATION_ID) return;
     chrome.notifications?.clear?.(notificationId);
     chrome.runtime.openOptionsPage?.();

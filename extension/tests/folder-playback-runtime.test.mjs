@@ -19,7 +19,7 @@ function runBackgroundExports(input) {
   const script = `
     globalThis.defineBackground = (callback) => callback;
 
-    const storageData = JSON.parse(process.env.FOLDER_PLAYBACK_STORAGE_SEED || "{}");
+    const storageData = ${JSON.stringify(input.storageSeed || {})};
     const storage = {
       async get(keys) {
         const names = Array.isArray(keys) ? keys : [keys];
@@ -54,7 +54,7 @@ function runBackgroundExports(input) {
     };
 
     const mod = await import(${JSON.stringify(backgroundUrl)});
-    const input = JSON.parse(process.env.FOLDER_PLAYBACK_TEST_INPUT || "{}");
+    const input = ${JSON.stringify(input)};
     const results = [];
 
     for (const step of input.steps || []) {
@@ -83,8 +83,8 @@ function runBackgroundExports(input) {
       encoding: "utf8",
       env: {
         ...process.env,
-        FOLDER_PLAYBACK_TEST_INPUT: JSON.stringify(input),
-        FOLDER_PLAYBACK_STORAGE_SEED: JSON.stringify(input.storageSeed || {}),
+        FOLDER_PLAYBACK_TEST_INPUT: "",
+        FOLDER_PLAYBACK_STORAGE_SEED: "",
       },
       input: script,
     }

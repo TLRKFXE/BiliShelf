@@ -74,23 +74,80 @@ export function normalizeAiOrganizerConfig(raw) {
   };
 }
 
+function extractFolderCandidates(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (!payload || typeof payload !== "object") return [];
+
+  const containers = [payload, payload.data, payload.result, payload.output];
+  for (const container of containers) {
+    if (!container || typeof container !== "object") continue;
+    for (const key of [
+      "folders",
+      "categories",
+      "taxonomy",
+      "groups",
+      "items",
+      "folder_list",
+      "results",
+    ]) {
+      const value = container[key];
+      if (Array.isArray(value)) return value;
+      if (value && typeof value === "object") {
+        return Object.entries(value).map(([entryKey, entryValue]) =>
+          entryValue && typeof entryValue === "object"
+            ? { key: entryKey, ...entryValue }
+            : { key: entryKey, name: entryValue },
+        );
+      }
+    }
+  }
+  return [];
+}
+
+function extractAssignmentCandidates(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (!payload || typeof payload !== "object") return [];
+
+  const containers = [payload, payload.data, payload.result, payload.output];
+  for (const container of containers) {
+    if (!container || typeof container !== "object") continue;
+    for (const key of [
+      "assignments",
+      "items",
+      "results",
+      "classifications",
+    ]) {
+      if (Array.isArray(container[key])) return container[key];
+    }
+  }
+  return [];
+}
+
 export function normalizeAiOrganizerTaxonomy(payload, expectedCount = 10) {
-  const source = Array.isArray(payload?.folders)
-    ? payload.folders
-    : Array.isArray(payload?.categories)
-      ? payload.categories
-      : [];
+  const source = extractFolderCandidates(payload);
   const usedKeys = new Set();
   const usedNames = new Set();
   const folders = [];
 
-  for (const [index, item] of source.entries()) {
-    const name = normalizeText(item?.name).slice(0, 40);
+  for (const [index, rawItem] of source.entries()) {
+    const item = typeof rawItem === "string" ? { name: rawItem } : rawItem;
+    if (!item || typeof item !== "object") continue;
+    const name = normalizeText(
+      item.name ??
+        item.title ??
+        item.label ??
+        item.folderName ??
+        item.folder_name ??
+        item.categoryName ??
+        item.category_name ??
+        item.category,
+    ).slice(0, 40);
     if (!name) continue;
-    let key = normalizeFolderKey(item?.key, `category-${index + 1}`);
+    const rawKey = item.key ?? item.id ?? item.slug ?? item.folderKey ?? item.folder_key;
+    let key = normalizeFolderKey(rawKey, `category-${index + 1}`);
     let suffix = 2;
     while (usedKeys.has(key)) {
-      key = `${normalizeFolderKey(item?.key, `category-${index + 1}`)}-${suffix}`;
+      key = `${normalizeFolderKey(rawKey, `category-${index + 1}`)}-${suffix}`;
       suffix += 1;
     }
     const nameKey = name.toLocaleLowerCase();
@@ -100,9 +157,9 @@ export function normalizeAiOrganizerTaxonomy(payload, expectedCount = 10) {
     folders.push({
       key,
       name,
-      description: normalizeText(item?.description || item?.rule).slice(0, 240),
-      include: normalizeText(item?.include).slice(0, 240),
-      exclude: normalizeText(item?.exclude).slice(0, 240),
+      description: normalizeText(item.description ?? item.desc ?? item.rule).slice(0, 240),
+      include: normalizeText(item.include ?? item.includes).slice(0, 240),
+      exclude: normalizeText(item.exclude ?? item.excludes).slice(0, 240),
     });
     if (folders.length >= clampInt(expectedCount, 2, 30, 10)) break;
   }
@@ -119,15 +176,19 @@ export function normalizeAiOrganizerAssignments(
   taxonomy,
   confidenceThreshold = 0.65,
 ) {
-  const source = Array.isArray(payload?.assignments)
-    ? payload.assignments
-    : Array.isArray(payload?.items)
-      ? payload.items
-      : [];
+  const source = extractAssignmentCandidates(payload);
   const allowedKeys = new Set((Array.isArray(taxonomy) ? taxonomy : []).map((item) => item.key));
+  const keyByLowerName = new Map(
+    (Array.isArray(taxonomy) ? taxonomy : [])
+      .filter((item) => item?.name && item?.key)
+      .map((item) => [normalizeText(item.name).toLocaleLowerCase(), item.key]),
+  );
   const rowsByItemKey = new Map();
   for (const row of source) {
-    const itemKey = normalizeText(row?.itemKey || row?.videoKey || row?.id);
+    if (!row || typeof row !== "object") continue;
+    const itemKey = normalizeText(
+      row.itemKey || row.item_key || row.videoKey || row.video_key || row.id || row.key,
+    );
     if (!itemKey) continue;
     const bucket = rowsByItemKey.get(itemKey) ?? [];
     bucket.push(row);
@@ -139,7 +200,17 @@ export function normalizeAiOrganizerAssignments(
     const itemKey = normalizeText(item?.itemKey);
     const matches = rowsByItemKey.get(itemKey) ?? [];
     const row = matches.length === 1 ? matches[0] : null;
-    const requestedKey = normalizeText(row?.folderKey || row?.categoryKey || row?.category);
+    const rawFolder = normalizeText(
+      row?.folderKey ||
+        row?.folder_key ||
+        row?.categoryKey ||
+        row?.category_key ||
+        row?.category ||
+        row?.folder,
+    );
+    const requestedKey = allowedKeys.has(rawFolder)
+      ? rawFolder
+      : keyByLowerName.get(rawFolder.toLocaleLowerCase()) || rawFolder;
     const validFolderKey = allowedKeys.has(requestedKey);
     if (!row || !validFolderKey || matches.length !== 1) invalid += 1;
     const confidence = row && validFolderKey ? clampConfidence(row.confidence) : 0;

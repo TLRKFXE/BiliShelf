@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir extension install --frozen-lockfile
+
+      - name: Run extension unit tests
+        run: node --test extension/tests/*.test.mjs
+
+      - name: Run frontend unit tests
+        run: node --test frontend/tests/*.test.mjs
+
+      - name: Typecheck extension and frontend
+        run: |
+          pnpm --dir extension exec wxt prepare
+          pnpm --dir extension exec tsc --noEmit
+          pnpm --dir frontend exec vue-tsc --noEmit
+
+      - name: Build all browser extension targets
+        run: pnpm run ext:build:all

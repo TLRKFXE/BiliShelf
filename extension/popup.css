@@ -41,6 +41,26 @@ input {
 
 .popup-brand-copy {
   min-width: 0;
+  flex: 1 1 auto;
+}
+
+.popup-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.popup-version-pill {
+  flex: 0 0 auto;
+  border: 1px solid #d6dfe1;
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: #edf2f2;
+  color: #53636c;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .popup-title {
@@ -255,6 +275,69 @@ input {
 
 .popup-btn--secondary {
   background: #f7f9f9;
+}
+
+.update-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  border-color: #f0c27b;
+  background: #fff9ef;
+}
+
+.update-banner[hidden] {
+  display: none;
+}
+
+.update-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.update-banner-title {
+  color: #9a5404;
+  font-size: 12.5px;
+  font-weight: 750;
+  line-height: 1.3;
+}
+
+.update-banner-tag {
+  flex: 0 0 auto;
+  border: 1px solid #f0c27b;
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: #fff1d6;
+  color: #9a5404;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.update-banner-actions .popup-btn {
+  min-height: 32px;
+  font-size: 11.5px;
+}
+
+body[data-theme="dark"] .popup-version-pill {
+  border-color: #36454e;
+  background: #1a242c;
+  color: #aab6bc;
+}
+
+body[data-theme="dark"] .update-banner {
+  border-color: #6b4c1d;
+  background: #272015;
+}
+
+body[data-theme="dark"] .update-banner-title {
+  color: #f5c36c;
+}
+
+body[data-theme="dark"] .update-banner-tag {
+  border-color: #6b4c1d;
+  background: #362916;
+  color: #f5c36c;
 }
 
 .popup-footer {

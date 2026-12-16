@@ -11,7 +11,10 @@
         <div class="popup-brand">
           <img class="popup-brand-mark" src="/bilishelf-mark.svg" alt="" aria-hidden="true" />
           <div class="popup-brand-copy">
-            <h1 id="popup-title" class="popup-title">BiliShelf Video Library</h1>
+            <div class="popup-title-row">
+              <h1 id="popup-title" class="popup-title">BiliShelf Video Library</h1>
+              <span id="popup-version" class="popup-version-pill" hidden></span>
+            </div>
             <p id="popup-subtitle">Your local shelf for saved Bilibili videos</p>
           </div>
         </div>
@@ -51,6 +54,20 @@
           <button id="shortcut-start-recording" class="popup-btn popup-btn--primary" type="button">Start Recording</button>
           <button id="shortcut-restore-default" class="popup-btn popup-btn--secondary" type="button">Restore Default</button>
           <button id="shortcut-clear" class="popup-btn popup-btn--secondary" type="button">Clear</button>
+        </div>
+      </section>
+
+      <section id="update-banner" class="card update-banner" hidden>
+        <div class="update-banner-copy">
+          <div class="update-banner-head">
+            <span id="update-banner-title" class="update-banner-title"></span>
+            <span id="update-banner-tag" class="update-banner-tag"></span>
+          </div>
+          <p id="update-banner-desc" class="muted"></p>
+        </div>
+        <div class="popup-action-grid popup-action-grid--double update-banner-actions">
+          <button id="update-banner-open" class="popup-btn popup-btn--primary" type="button">Update</button>
+          <button id="update-banner-skip" class="popup-btn popup-btn--secondary" type="button">Skip</button>
         </div>
       </section>
 

@@ -59,6 +59,13 @@ export type ExtensionUpdateStatus = {
   latestVersion: string;
   latestLabel: string;
   updateAvailable: boolean;
+  ignored: boolean;
+  ignoredVersion: string | null;
+  hasActionableUpdate: boolean;
+  autoCheckEnabled: boolean;
+  publishedAt: number | null;
+  releaseNotes: string | null;
+  downloadUrl: string | null;
   storeUpdateAvailable: boolean;
   githubUpdateAvailable: boolean;
   storePending: boolean;
@@ -817,6 +824,7 @@ export type TagEnrichmentStatus = {
 
 export type BidirectionalSyncSettings = {
   biliToLocalEnabled: boolean;
+  biliDeleteToLocalEnabled: boolean;
   localToBiliEnabled: boolean;
   updatedAt: number;
 };
@@ -936,6 +944,28 @@ export async function acknowledgeExtensionUpdateNotice() {
   });
 }
 
+export async function dismissExtensionUpdate(version?: string | null) {
+  return request<ExtensionUpdateStatus>("/app/update/dismiss", {
+    method: "POST",
+    body: JSON.stringify(version ? { version } : {}),
+  });
+}
+
+export async function clearDismissedExtensionUpdate() {
+  return request<ExtensionUpdateStatus>("/app/update/clear-dismiss", {
+    method: "POST",
+  });
+}
+
+export async function updateExtensionUpdateSettings(payload: {
+  autoCheckEnabled: boolean;
+}) {
+  return request<ExtensionUpdateStatus>("/app/update/settings", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function dismissHistoryModelSyncStatus() {
   return request<{ ok: true; status: HistoryModelSyncStatus }>(
     "/sync/bilibili/history-model/dismiss",
@@ -1015,6 +1045,7 @@ export async function fetchBidirectionalSyncSettings() {
 
 export async function updateBidirectionalSyncSettings(payload: {
   biliToLocalEnabled?: boolean;
+  biliDeleteToLocalEnabled?: boolean;
   localToBiliEnabled?: boolean;
 }) {
   return request<BidirectionalSyncSettings>(

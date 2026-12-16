@@ -26,7 +26,16 @@ function injectPageBridge() {
       const responseEvent = "${PAGE_FETCH_RESPONSE_EVENT}";
 
       window.addEventListener(requestEvent, async (event) => {
-        const detail = event && event.detail ? event.detail : {};
+        let detail = {};
+        if (event && typeof event.detail === "string") {
+          try {
+            detail = JSON.parse(event.detail) || {};
+          } catch {
+            detail = {};
+          }
+        } else if (event && event.detail) {
+          detail = event.detail;
+        }
         const requestId = String(detail.requestId || "");
         const url = String(detail.url || "");
         if (!requestId || !url) return;
@@ -112,8 +121,8 @@ function pageFetchJson(
 
     window.addEventListener(PAGE_FETCH_RESPONSE_EVENT, onResponse as EventListener);
     window.dispatchEvent(
-      new CustomEvent<PageFetchRequestDetail>(PAGE_FETCH_REQUEST_EVENT, {
-        detail: request
+      new CustomEvent<string>(PAGE_FETCH_REQUEST_EVENT, {
+        detail: JSON.stringify(request)
       })
     );
   });

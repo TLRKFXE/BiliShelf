@@ -236,7 +236,7 @@ test("tag enrichment schedules persisted next-run timestamps", async () => {
   assert.match(source, /chrome\.alarms\.create\(TAG_ENRICH_ALARM, \{[\s\S]*meta\.nextRunAt/);
   assert.match(source, /TAG_ENRICH_BATCH_SIZE_DEFAULT = 5/);
   assert.match(source, /TAG_ENRICH_INTERVAL_SECONDS_DEFAULT = 20/);
-  assert.match(source, /TAG_ENRICH_BATCH_DELAY_MIN_MS = TAG_ENRICH_INTERVAL_SECONDS_DEFAULT \* 1000/);
+  assert.match(source, /TAG_ENRICH_BATCH_DELAY_MIN_MS =\s*TAG_ENRICH_INTERVAL_SECONDS_DEFAULT \* 1000/s);
   assert.match(source, /TAG_ENRICH_BATCH_DELAY_JITTER_MS = 10_000/);
 });
 

@@ -58,10 +58,19 @@ export type FavoriteComment = {
   deletedAt: number | null;
 };
 
+export type EmbeddedVideo = {
+  bvid: string;
+  aid: string;
+  title: string;
+  url: string;
+  coverUrl: string;
+};
+
 export type FavoriteArticle = {
   id: number;
   sourceKey: string;
   opusId: string;
+  cvId?: string;
   title: string;
   summary: string;
   content: string;
@@ -70,6 +79,11 @@ export type FavoriteArticle = {
   authorMid: string;
   authorAvatarUrl: string;
   sourceUrl: string;
+  origOpusId?: string;
+  origAuthorName?: string;
+  origAuthorMid?: string;
+  origContent?: string;
+  embeddedVideo?: EmbeddedVideo | null;
   folderIds: number[];
   savedAt: number;
   updatedAt: number;

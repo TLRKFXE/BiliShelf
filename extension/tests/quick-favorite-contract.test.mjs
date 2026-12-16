@@ -21,6 +21,6 @@ test("post videos route delegates to saveVideoSelectionToState and exposes remov
   assert.match(source, /return saveVideoSelectionToState\(state, body\);/);
   assert.match(
     source,
-    /return ok\(\s*\{\s*video: mapVideo\(state, video\),\s*created: !existed,\s*deleted,\s*addedFolderIds,\s*existingFolderIds,\s*removedFolderIds,\s*finalFolderIds,\s*finalFolders,\s*\},\s*existed \? 200 : 201\s*\);/s,
+    /return ok\(\s*\{\s*video: mapVideo\(state, video\),\s*created: !existed,\s*deleted,\s*addedFolderIds,\s*existingFolderIds,\s*removedFolderIds,\s*finalFolderIds,\s*finalFolders,\s*\},\s*existed \? 200 : 201,?\s*\);/s,
   );
 });

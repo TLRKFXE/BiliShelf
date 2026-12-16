@@ -37,6 +37,46 @@ export function resolveExtensionReleaseChannel({
   return "chrome";
 }
 
+export function formatReleaseNotesSummary(rawBody, maxLength = 1500) {
+  const raw = typeof rawBody === "string" ? rawBody : "";
+  if (!raw.trim()) return null;
+  const cleaned = raw
+    .replace(/\r\n/g, "\n")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (!cleaned) return null;
+  if (cleaned.length <= maxLength) return cleaned;
+  return `${cleaned.slice(0, Math.max(0, maxLength - 3)).trimEnd()}...`;
+}
+
+export function pickChannelAssetDownloadUrl(assets, channel) {
+  if (!Array.isArray(assets)) return null;
+  const target = String(channel || "").toLowerCase();
+  if (!target) return null;
+
+  const normalizeHttpsUrl = (value) => {
+    const text = typeof value === "string" ? value.trim() : "";
+    if (!text) return null;
+    try {
+      const url = new URL(text);
+      return url.protocol === "https:" ? url.toString() : null;
+    } catch {
+      return null;
+    }
+  };
+
+  for (const item of assets) {
+    if (!item || typeof item !== "object") continue;
+    const name = String(item.name || "").toLowerCase();
+    if (!name.endsWith(".zip")) continue;
+    if (!name.includes(`-${target}.zip`) && !name.includes(target)) continue;
+    const url = normalizeHttpsUrl(item.browser_download_url);
+    if (url) return url;
+  }
+  return null;
+}
+
 export function resolveExtensionUpdateAvailability({
   currentVersion,
   storeVersion,
@@ -44,10 +84,12 @@ export function resolveExtensionUpdateAvailability({
   githubVersion,
   githubLabel,
   githubUrl,
+  ignoredVersion,
 }) {
   const current = normalizeExtensionVersion(currentVersion) ?? "0";
   const store = normalizeExtensionVersion(storeVersion);
   const github = normalizeExtensionVersion(githubVersion);
+  const normalizedIgnored = normalizeExtensionVersion(ignoredVersion);
   const storeUpdateAvailable = Boolean(
     store && compareExtensionVersions(store, current) > 0,
   );
@@ -67,6 +109,13 @@ export function resolveExtensionUpdateAvailability({
   const storePending = Boolean(
     store && storeUrl && githubUpdateAvailable && !storeUpdateAvailable,
   );
+  const updateAvailable = storeUpdateAvailable || githubUpdateAvailable;
+  const ignored = Boolean(
+    updateAvailable &&
+      normalizedIgnored &&
+      compareExtensionVersions(latestVersion, normalizedIgnored) <= 0,
+  );
+  const hasActionableUpdate = updateAvailable && !ignored;
   const preferredSource = storeUpdateAvailable
     ? "store"
     : storePending
@@ -87,7 +136,10 @@ export function resolveExtensionUpdateAvailability({
     latestLabel,
     storeUpdateAvailable,
     githubUpdateAvailable,
-    updateAvailable: storeUpdateAvailable || githubUpdateAvailable,
+    updateAvailable,
+    ignored,
+    ignoredVersion: normalizedIgnored,
+    hasActionableUpdate,
     storePending,
     preferredSource,
     preferredUrl,

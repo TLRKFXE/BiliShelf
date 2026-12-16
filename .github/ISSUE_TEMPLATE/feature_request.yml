@@ -1,0 +1,23 @@
+name: 功能建议 / Feature Request
+description: 提出新功能建议或交互体验改进
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题 / Problem Statement
+      placeholder: 目前在 ... 场景下遇到什么不便？
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: 期望的实现方案 / Proposed Solution
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充说明 / Additional Context
+      description: 涉及 B 站页面、管理端或三端浏览器兼容性时可在此补充。

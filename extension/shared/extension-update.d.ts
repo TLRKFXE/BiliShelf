@@ -6,6 +6,14 @@ export function resolveExtensionReleaseChannel(options?: {
   userAgent?: string;
   hasGeckoSettings?: boolean;
 }): ExtensionReleaseChannel;
+export function formatReleaseNotesSummary(
+  rawBody: unknown,
+  maxLength?: number,
+): string | null;
+export function pickChannelAssetDownloadUrl(
+  assets: unknown,
+  channel: ExtensionReleaseChannel,
+): string | null;
 export function resolveExtensionUpdateAvailability(options: {
   currentVersion: unknown;
   storeVersion?: unknown;
@@ -13,6 +21,7 @@ export function resolveExtensionUpdateAvailability(options: {
   githubVersion?: unknown;
   githubLabel?: unknown;
   githubUrl?: unknown;
+  ignoredVersion?: unknown;
 }): {
   currentVersion: string;
   storeVersion: string | null;
@@ -22,6 +31,9 @@ export function resolveExtensionUpdateAvailability(options: {
   storeUpdateAvailable: boolean;
   githubUpdateAvailable: boolean;
   updateAvailable: boolean;
+  ignored: boolean;
+  ignoredVersion: string | null;
+  hasActionableUpdate: boolean;
   storePending: boolean;
   preferredSource: "store" | "github";
   preferredUrl: string | null;

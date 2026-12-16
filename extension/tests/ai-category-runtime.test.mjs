@@ -305,3 +305,114 @@ test("background temporarily disables ai categorization routes", async () => {
     /if \(folderAiCategoryWriteMatch && method === "DELETE"\) \{\s*if \(!AI_CATEGORIES_ENABLED\) \{\s*return fail\(403, "AI categorization is temporarily disabled"\);/s,
   );
 });
+
+test("requestAiJson sends response_format for openai-compatible and falls back on 400", async () => {
+  const seenBodies = [];
+  const payload = await requestAiJson(
+    {
+      provider: "openai-compatible",
+      baseUrl: "https://relay.example.com/v1",
+      apiKey: "test-key",
+      model: "custom-model",
+    },
+    "Return folders",
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body);
+        seenBodies.push(body);
+        if (seenBodies.length === 1) {
+          return {
+            ok: false,
+            status: 400,
+            text: async () =>
+              JSON.stringify({
+                error: { message: "response_format is not supported" },
+              }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content:
+                      '<think>Maybe {ignored: true}```json\n{"bad":1}\n```</think>\nHere is the plan:\n```json\n{"folders":[{"key":"tech","name":"科技"},{"key":"game","name":"游戏"}]}\n```\nNote: {ignore trailing braces}.',
+                  },
+                },
+              ],
+            }),
+        };
+      },
+    },
+  );
+
+  assert.equal(seenBodies.length, 2);
+  assert.deepEqual(seenBodies[0].response_format, { type: "json_object" });
+  assert.equal("response_format" in seenBodies[1], false);
+  assert.equal(payload.folders.length, 2);
+  assert.equal(payload.folders[0].key, "tech");
+});
+
+test("requestAiJson extracts top-level JSON arrays and ignores Gemini thinking parts", async () => {
+  const arrayPayload = await requestAiJson(
+    {
+      provider: "openai-compatible",
+      baseUrl: "https://relay.example.com/v1",
+      apiKey: "test-key",
+      model: "qwen",
+    },
+    "Return folders",
+    {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content:
+                    'Sure, here is the taxonomy:\n[{"key":"tech","name":"技术"},{"key":"music","name":"音乐"}]',
+                },
+              },
+            ],
+          }),
+      }),
+    },
+  );
+  assert.equal(Array.isArray(arrayPayload), true);
+  assert.equal(arrayPayload.length, 2);
+
+  const geminiPayload = await requestAiJson(
+    {
+      provider: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiKey: "test-key",
+      model: "gemini-2.5-flash",
+    },
+    "Return json",
+    {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { thought: true, text: "Thinking {draft} before output" },
+                    { text: '{"folders":[{"key":"a","name":"A"},{"key":"b","name":"B"}]}' },
+                  ],
+                },
+              },
+            ],
+          }),
+      }),
+    },
+  );
+  assert.equal(geminiPayload.folders.length, 2);
+});

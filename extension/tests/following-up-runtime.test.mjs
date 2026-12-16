@@ -49,10 +49,13 @@ test("background implements sequential following-up import with partial preserva
   assert.match(source, /const importedRecords: NormalizedFollowedUpRecord\[] = \[];/);
   assert.match(
     source,
-    /while \(true\) \{[\s\S]*pn: String\(page\)[\s\S]*fetchBiliJson<[\s\S]*>\(\s*`\$\{BILI_FOLLOWING_UPS_API\}\?\$\{query\.toString\(\)\}`,\s*"followings"\s*\)/
+    /while \(true\) \{[\s\S]*pn: String\(page\)[\s\S]*fetchBiliJson<[\s\S]*>\(\s*`\$\{BILI_FOLLOWING_UPS_API\}\?\$\{query\.toString\(\)\}`,\s*"followings",?\s*\)/
   );
   assert.match(source, /const normalizedPageRecords = rows[\s\S]*normalizeFollowedUpRecord\(item\)/);
-  assert.match(source, /mergeFollowedUpRecords\(baseFollowedUps, importedRecords, now\(\)\)/);
+  assert.match(
+    source,
+    /mergeFollowedUpRecords\(\s*baseFollowedUps,\s*importedRecords,\s*now\(\),?\s*\)/s,
+  );
   assert.match(source, /state\.followedUps = merged\.records;/);
   assert.match(source, /await sleep\(BILI_FOLLOWING_UPS_PAGE_GAP_MS\);/);
   assert.match(source, /if \(isRisk\) \{[\s\S]*break;/);

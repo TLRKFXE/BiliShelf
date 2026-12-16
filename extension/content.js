@@ -11,10 +11,13 @@
   isCollectorUiUrl,
   isSpecialMediaUrl,
   extractOpusId,
+  extractCvId,
   normalizeBvidToken,
 } from "./utils/bili-action-sync.js";
 import {
+  buildArticlePayloadFromDynamicDetail,
   buildArticleSourceKey,
+  normalizeCvId,
   normalizeOpusId,
 } from "./shared/article-favorite.js";
 import {
@@ -47,11 +50,14 @@ import {
   parseBilibiliCount,
   parseCommentPublishedAt,
 } from "./shared/comment-favorite.js";
+import { getExtensionStorageArea } from "./shared/extension-storage.js";
 
 (function () {
   const LOCAL_API_MESSAGE = "BILISHELF_LOCAL_API";
   const BILI_VIEW_API = "https://api.bilibili.com/x/web-interface/view";
   const BILI_TAG_API = "https://api.bilibili.com/x/tag/archive/tags";
+  const BILI_DYNAMIC_DETAIL_API =
+    "https://api.bilibili.com/x/polymer/web-dynamic/v1/detail";
   const BILI_BANGUMI_SEASON_API =
     "https://api.bilibili.com/pgc/view/web/season";
   const BILI_AUDIO_INFO_APIS = [
@@ -396,10 +402,22 @@ import {
     return language.startsWith("zh") ? LOCALE_ZH : LOCALE_EN;
   }
 
+  async function readLocalStorage(keys) {
+    const storage = getExtensionStorageArea();
+    if (!storage) return {};
+    return await storage.get(keys);
+  }
+
+  async function writeLocalStorage(items) {
+    const storage = getExtensionStorageArea();
+    if (!storage) return;
+    await storage.set(items);
+  }
+
   async function resolveLocale() {
     const fallback = resolveLocaleFromBrowser();
     try {
-      const result = await chrome.storage.local.get([LOCALE_STORAGE_KEY]);
+      const result = await readLocalStorage([LOCALE_STORAGE_KEY]);
       const saved = result?.[LOCALE_STORAGE_KEY];
       if (saved === LOCALE_ZH || saved === LOCALE_EN) {
         return saved;
@@ -410,7 +428,7 @@ import {
 
   async function resolveQuickFavoriteShortcutPreference() {
     try {
-      const result = await chrome.storage.local.get([
+      const result = await readLocalStorage([
         QUICK_FAVORITE_SHORTCUT_STORAGE_KEY,
       ]);
       return resolveStoredShortcut(
@@ -756,20 +774,13 @@ import {
     const queryBvid = normalizeBvidToken(
       new URLSearchParams(location.search).get("bvid"),
     );
-    const dynamicBvid = normalizeBvidToken(
-      [...document.querySelectorAll("a[href], script")]
-        .map(
-          (element) =>
-            element.getAttribute?.("href") || element.textContent || "",
-        )
-        .find((href) =>
-          /\/video\/BV[0-9A-Za-z]+|BV[0-9A-Za-z]{10}/i.test(href),
-        ) ||
-        document.documentElement?.innerHTML.match(/BV[0-9A-Za-z]{10}/i)?.[0] ||
-        "",
+    const linkBvid = normalizeBvidToken(
+      [...document.querySelectorAll("a[href*='/video/BV']")]
+        .map((element) => element.getAttribute?.("href") || "")
+        .find((href) => /\/video\/BV[0-9A-Za-z]{10}/i.test(href)) || "",
     );
     const detectedBvid =
-      canonicalBvid || pathnameBvid || queryBvid || dynamicBvid;
+      canonicalBvid || pathnameBvid || queryBvid || linkBvid;
     const detectedAid =
       extractAidFromAny(location.href) ||
       extractAidFromAny(canonical) ||
@@ -1182,18 +1193,53 @@ import {
       .slice(0, max);
   }
 
+  function extractCvIdFromPage(canonicalUrl = "") {
+    const fromLocation = extractCvId(location.href) || extractCvId(canonicalUrl);
+    if (fromLocation) return fromLocation;
+
+    const copyrightRight = normalizeCvId(
+      textOf(".opus-module-copyright__right") ||
+        textOf("[class*='copyright']"),
+    );
+    if (copyrightRight) return copyrightRight;
+
+    const readLink = document.querySelector("a[href*='/read/cv']");
+    const fromLink = extractCvId(readLink?.getAttribute("href") || "");
+    if (fromLink) return fromLink;
+
+    for (const script of document.querySelectorAll("script")) {
+      const text = script.textContent || "";
+      if (!text.includes("cv")) continue;
+      const rightTextMatch = text.match(
+        /"(?:right_text|jump_url)"\s*:\s*"[^"]*?(cv\d{1,20})/i,
+      );
+      if (rightTextMatch?.[1]) {
+        return normalizeCvId(rightTextMatch[1]);
+      }
+    }
+    return "";
+  }
+
   function pickArticlePayload() {
     const opusId = normalizeOpusId(extractOpusId(location.href));
     if (!opusId) return null;
+    const isDynamicHost = location.hostname.toLowerCase() === "t.bilibili.com";
+    const defaultSourceUrl = isDynamicHost
+      ? `https://t.bilibili.com/${opusId}`
+      : /^\/read\/cv/i.test(location.pathname)
+        ? `https://www.bilibili.com/read/cv${opusId}`
+        : `https://www.bilibili.com/opus/${opusId}`;
     const canonical = ensureAbsoluteUrl(
       attrOf('link[rel="canonical"]', "href"),
-      /^\/read\/cv/i.test(location.pathname)
-        ? `https://www.bilibili.com/read/cv${opusId}`
-        : `https://www.bilibili.com/opus/${opusId}`,
+      defaultSourceUrl,
     );
+    const cvId = extractCvIdFromPage(canonical);
     const contentSelectors = [
       ".opus-module-content",
       ".opus-module-content-inner",
+      ".bili-dyn-content",
+      ".dyn-card-opus",
+      ".bili-rich-text",
       "article",
       "[class*='opus-module']",
       "main",
@@ -1217,10 +1263,14 @@ import {
       1200,
     );
     const authorLink =
-      document.querySelector("a[href*='space.bilibili.com']") ||
+      document.querySelector(".opus-module-author__name") ||
+      document.querySelector(".bili-dyn-title__text") ||
+      document.querySelector("a[href*='space.bilibili.com']");
+    const authorSpaceLink =
+      authorLink?.closest?.("a[href*='space.bilibili.com']") ||
       document.querySelector("a[href*='space.bilibili.com']");
     const authorSpaceUrl = ensureAbsoluteUrl(
-      authorLink?.getAttribute("href") || "",
+      authorSpaceLink?.getAttribute("href") || "",
       "",
     );
     const authorMid =
@@ -1234,7 +1284,10 @@ import {
     return {
       sourceKey: buildArticleSourceKey(opusId),
       opusId,
-      title: title || `Bilibili 专栏 ${opusId}`,
+      cvId,
+      title:
+        title ||
+        (isDynamicHost ? `Bilibili 动态 ${opusId}` : `Bilibili 专栏 ${opusId}`),
       summary,
       content,
       coverUrl: ensureAbsoluteUrl(
@@ -1254,6 +1307,19 @@ import {
     };
   }
 
+  async function fetchDynamicArticleDetail(opusId) {
+    const normalizedId = normalizeOpusId(opusId);
+    if (!normalizedId) return null;
+    const response = await fetch(
+      `${BILI_DYNAMIC_DETAIL_API}?id=${encodeURIComponent(normalizedId)}`,
+      { credentials: "include" },
+    );
+    if (!response.ok) return null;
+    const body = await response.json();
+    if (body?.code !== 0 || !body?.data?.item) return null;
+    return body.data.item;
+  }
+
   async function loadArticleFavorite() {
     currentArticle = pickArticlePayload();
     currentArticleFavorite = null;
@@ -1262,17 +1328,26 @@ import {
       setFloatingFavoriteState(false);
       return;
     }
-    try {
-      const data = await requestLocalApi(
+    const [detailItem, localState] = await Promise.all([
+      fetchDynamicArticleDetail(currentArticle.opusId).catch(() => null),
+      requestLocalApi(
         "GET",
         `/articles/by-key?sourceKey=${encodeURIComponent(currentArticle.sourceKey)}`,
+      ).catch(() => null),
+    ]);
+    if (detailItem) {
+      currentArticle = buildArticlePayloadFromDynamicDetail(
+        detailItem,
+        currentArticle,
       );
-      currentArticleFavorite = data || null;
-      currentArticleLocalFolders = Array.isArray(data?.folderIds)
-        ? data.folderIds.map((id) => ({ id: Number(id) }))
+    }
+    if (localState) {
+      currentArticleFavorite = localState;
+      currentArticleLocalFolders = Array.isArray(localState?.folderIds)
+        ? localState.folderIds.map((id) => ({ id: Number(id) }))
         : [];
-      articleSaved = Boolean(data?.sourceKey);
-    } catch {
+      articleSaved = Boolean(localState?.sourceKey);
+    } else {
       articleSaved = false;
     }
     renderVideo(currentArticle);
@@ -1363,6 +1438,7 @@ import {
   function normalizeBidirectionalSettings(raw) {
     return {
       biliToLocalEnabled: Boolean(raw?.biliToLocalEnabled),
+      biliDeleteToLocalEnabled: raw?.biliDeleteToLocalEnabled !== false,
       localToBiliEnabled: Boolean(raw?.localToBiliEnabled),
       updatedAt: Number(raw?.updatedAt || 0),
     };
@@ -1647,7 +1723,14 @@ import {
 
     if (articleMode) {
       videoTitleEl.textContent = video.title || t("status.untitled");
-      videoMetaEl.textContent = `${video.authorName || t("status.unknownUploader")} - opus:${video.opusId || "-"}`;
+      const idLabel = [
+        `opus:${video.opusId || "-"}`,
+        video.cvId || "",
+        video.embeddedVideo?.bvid || "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      videoMetaEl.textContent = `${video.authorName || t("status.unknownUploader")} - ${idLabel}`;
     } else {
       videoTitleEl.textContent = video.title || t("status.untitled");
       videoMetaEl.textContent = `${video.uploader || t("status.unknownUploader")} - ${video.bvid || "-"}`;
@@ -1840,7 +1923,7 @@ import {
 
   async function readRememberedCollectorFolderIds() {
     try {
-      const result = await chrome.storage.local.get([
+      const result = await readLocalStorage([
         COLLECTOR_LAST_FOLDER_IDS_STORAGE_KEY,
       ]);
       return resolveRememberedCollectorFolderIds(
@@ -2533,7 +2616,7 @@ import {
       selectedFolderIds = new Set(currentVideoLocalFolderIds());
       showSaveFeedback(result, toastMessage, wasSaved);
       try {
-        await chrome.storage.local.set(
+        await writeLocalStorage(
           createRememberedCollectorFolderIdsRecord([...folderIds]),
         );
       } catch {}
@@ -2712,7 +2795,7 @@ import {
 
   async function readStoredButtonPositionRecord() {
     try {
-      const result = await chrome.storage.local.get([BUTTON_POS_STORAGE_KEY]);
+      const result = await readLocalStorage([BUTTON_POS_STORAGE_KEY]);
       const stored = result?.[BUTTON_POS_STORAGE_KEY];
       if (stored && typeof stored === "object") {
         return stored;
@@ -2747,7 +2830,7 @@ import {
     } catch {}
 
     try {
-      void chrome.storage.local.set({
+      void writeLocalStorage({
         [BUTTON_POS_STORAGE_KEY]: record,
       });
     } catch {}
@@ -2789,7 +2872,7 @@ import {
     } catch {}
 
     try {
-      void chrome.storage.local.set({
+      void writeLocalStorage({
         [BUTTON_SIDE_STORAGE_KEY]: normalized,
       });
     } catch {}
@@ -2802,7 +2885,7 @@ import {
       "right";
 
     try {
-      const result = await chrome.storage.local.get([BUTTON_SIDE_STORAGE_KEY]);
+      const result = await readLocalStorage([BUTTON_SIDE_STORAGE_KEY]);
       const stored = result?.[BUTTON_SIDE_STORAGE_KEY];
       if (stored === "left" || stored === "right") {
         side = stored;
@@ -2987,7 +3070,7 @@ import {
 
   async function getThemePreference() {
     try {
-      const result = await chrome.storage.local.get([THEME_STORAGE_KEY]);
+      const result = await readLocalStorage([THEME_STORAGE_KEY]);
       const mode = result?.[THEME_STORAGE_KEY];
       if (mode === THEME_DARK || mode === THEME_LIGHT || mode === THEME_AUTO) {
         return mode;
@@ -5044,6 +5127,8 @@ import {
     bindNativeFavoriteActionListener();
     void fetchBidirectionalSettings(true);
     if (articleMode) {
+      activeQuickFavoriteShortcut =
+        await resolveQuickFavoriteShortcutPreference();
       injectUi();
       setupThemeSync();
       await loadArticleFavorite();

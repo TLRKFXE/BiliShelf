@@ -100,8 +100,27 @@ function handlePageSizeChange(value: string | number) {
           <img v-if="article.coverUrl" :src="article.coverUrl" :alt="article.title" class="h-20 w-28 shrink-0 rounded-md object-cover" loading="lazy" />
           <div class="min-w-0 flex-1">
             <h3 class="line-clamp-2 break-words text-sm font-semibold">{{ article.title }}</h3>
-            <p class="mt-1 text-xs text-muted-foreground">{{ article.authorName || props.t("articles.unknownAuthor") }} · {{ formatDateTime(article.savedAt) }}</p>
+            <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span>{{ article.authorName || props.t("articles.unknownAuthor") }} · {{ formatDateTime(article.savedAt) }}</span>
+              <a
+                v-if="article.cvId"
+                :href="`https://www.bilibili.com/read/${article.cvId}`"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground/80 hover:underline"
+              >{{ article.cvId }}</a>
+            </p>
             <p class="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{{ article.summary || article.content }}</p>
+            <a
+              v-if="article.embeddedVideo?.url"
+              :href="article.embeddedVideo.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="mt-2 inline-flex max-w-full items-center gap-1.5 rounded border px-2 py-1 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+            >
+              <ExternalLink class="h-3 w-3 shrink-0" />
+              <span class="truncate">{{ article.embeddedVideo.title || article.embeddedVideo.bvid || `av${article.embeddedVideo.aid}` }}</span>
+            </a>
           </div>
         </div>
         <div class="flex flex-wrap justify-end gap-2 border-t px-4 py-3">
