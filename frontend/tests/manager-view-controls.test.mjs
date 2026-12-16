@@ -61,11 +61,12 @@ test("selected folder description is shown above its video results", async () =>
 });
 
 test("video card width is adjustable, persisted, and fills the available grid width", async () => {
-  const [uiStore, app, panel, settings, grid] = await Promise.all([
+  const [uiStore, app, panel, settingsDialog, appearanceTabs, grid] = await Promise.all([
     readSource("stores", "app-ui.ts"),
     readSource("App.vue"),
     readSource("components", "panels", "ManagerPanel.vue"),
     readSource("components", "dialogs", "AiSettingsDialog.vue"),
+    readSource("components", "dialogs", "settings", "SettingsAppearanceTabs.vue"),
     readSource("components", "VideoGrid.vue"),
   ]);
 
@@ -81,6 +82,7 @@ test("video card width is adjustable, persisted, and fills the available grid wi
   assert.match(uiStore, /async function initFromStorage/);
   assert.match(app, /await uiStore\.initFromStorage\(\)/);
   assert.doesNotMatch(panel, /type="range"|update:videoCardWidth/);
+  const settings = `${settingsDialog}\n${appearanceTabs}`;
   assert.match(settings, /value="cards"/);
   assert.match(settings, /v-model="localVideoCardWidth"/);
   assert.match(settings, /type="number"/);

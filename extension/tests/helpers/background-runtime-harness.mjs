@@ -10,6 +10,7 @@ const backgroundPath = path.join(
   "entrypoints",
   "background.ts",
 );
+const backgroundDirPath = path.join(repoRoot, "extension", "background");
 
 export function runBackgroundScenario({
   exports: exportNames,
@@ -21,8 +22,9 @@ export function runBackgroundScenario({
 }) {
   const script = `
     import { readFile } from "node:fs/promises";
+    import { registerHooks } from "node:module";
     import path from "node:path";
-    import { pathToFileURL } from "node:url";
+    import { fileURLToPath, pathToFileURL } from "node:url";
     import { stripTypeScriptTypes } from "node:module";
 
     const config = JSON.parse(process.env.BILISHELF_BACKGROUND_SCENARIO || "{}");
@@ -65,6 +67,32 @@ export function runBackgroundScenario({
       await new AsyncFunction("input", config.preImportSource)(config.input || {});
     }
 
+    const bgDirUrl = pathToFileURL(${JSON.stringify(backgroundDirPath)} + path.sep).href;
+    globalThis.__bilishelfMapVideoCallCount = 0;
+    if (config.instrumentMapVideo) {
+      registerHooks({
+        load(url, context, nextLoad) {
+          const loaded = nextLoad(url, context);
+          if (!url.startsWith(bgDirUrl) || !loaded?.source) return loaded;
+          let code =
+            typeof loaded.source === "string"
+              ? loaded.source
+              : Buffer.from(loaded.source).toString("utf8");
+          if (!code.includes("function mapVideo(")) return loaded;
+          code = code.replace(
+            "export function mapVideo(",
+            "function __instrumentedOriginalMapVideo(",
+          );
+          code = code.replace(
+            "function mapVideo(",
+            "function __instrumentedOriginalMapVideo(",
+          );
+          code += "\\nexport function mapVideo(...args) { globalThis.__bilishelfMapVideoCallCount += 1; return __instrumentedOriginalMapVideo(...args); }\\n";
+          return { ...loaded, source: code };
+        },
+      });
+    }
+
     let source = await readFile(${JSON.stringify(backgroundPath)}, "utf8");
     source = source.replace(
       /from\\s+(["'])(\\.\\.\\/[^"']+)\\1/g,
@@ -75,41 +103,55 @@ export function runBackgroundScenario({
         return "from " + quote + absolute + quote;
       },
     );
+    source = source.replace(
+      /export\\s*\\*\\s*from\\s+(["'])(\\.\\.\\/[^"']+)\\1/g,
+      (_match, quote, specifier) => {
+        const absolute = pathToFileURL(
+          path.resolve(path.dirname(${JSON.stringify(backgroundPath)}), specifier),
+        ).href;
+        return "export * from " + quote + absolute + quote;
+      },
+    );
 
     for (const exportName of config.exports || []) {
       const patterns = [
         new RegExp("(?<!export )async function " + exportName + "\\\\("),
         new RegExp("(?<!export )function " + exportName + "\\\\("),
       ];
-      let matched = false;
       for (const pattern of patterns) {
         if (!pattern.test(source)) continue;
         source = source.replace(pattern, (value) => "export " + value);
-        matched = true;
         break;
-      }
-      if (!matched && !new RegExp("export (?:async )?function " + exportName + "\\\\(").test(source)) {
-        throw new Error("Unable to export background function: " + exportName);
       }
     }
 
     if (config.instrumentMapVideo) {
-      source = source.replace("function mapVideo(", "function __instrumentedOriginalMapVideo(");
-      const marker = "export default defineBackground(() => {";
-      const instrumentation = [
-        "let __mapVideoCallCount = 0;",
-        "function mapVideo(...args) { __mapVideoCallCount += 1; return __instrumentedOriginalMapVideo(...args); }",
-        "export function getMapVideoCallCount() { return __mapVideoCallCount; }",
-        "export function resetMapVideoCallCount() { __mapVideoCallCount = 0; }",
+      if (source.includes("function mapVideo(")) {
+        source = source.replace("function mapVideo(", "function __instrumentedOriginalMapVideo(");
+        source = source.replace(
+          "export default defineBackground(() => {",
+          "function mapVideo(...args) { globalThis.__bilishelfMapVideoCallCount += 1; return __instrumentedOriginalMapVideo(...args); }\\nexport default defineBackground(() => {",
+        );
+      }
+      source += [
+        "",
+        "export function getMapVideoCallCount() { return globalThis.__bilishelfMapVideoCallCount; }",
+        "export function resetMapVideoCallCount() { globalThis.__bilishelfMapVideoCallCount = 0; }",
         "",
       ].join("\\n");
-      source = source.replace(marker, instrumentation + marker);
     }
 
     const javascript = stripTypeScriptTypes(source, { mode: "transform" });
     const moduleUrl =
       "data:text/javascript;base64," + Buffer.from(javascript).toString("base64");
     const background = await import(moduleUrl);
+
+    for (const exportName of config.exports || []) {
+      if (!(exportName in background)) {
+        throw new Error("Unable to export background function: " + exportName);
+      }
+    }
+
     const input = config.input || {};
 
     if (config.setupSource) {

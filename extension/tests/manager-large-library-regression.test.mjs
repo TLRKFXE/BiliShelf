@@ -3,20 +3,21 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
-const backgroundPath = path.join(repoRoot, "extension", "entrypoints", "background.ts");
-const frontendApiPath = path.join(repoRoot, "frontend", "src", "lib", "api.ts");
+const extensionRoot = path.join(repoRoot, "extension");
+const frontendApiPath = path.join(repoRoot, "frontend", "src", "lib", "api", "sync.ts");
 const libraryStorePath = path.join(repoRoot, "frontend", "src", "stores", "library.ts");
 
 test("manager video queries reuse revision-bound local indexes", async () => {
-  const source = await readFile(backgroundPath, "utf8");
+  const source = await readBackgroundModuleSources(extensionRoot);
 
   assert.match(source, /function buildLocalStateIndexes\(/);
   assert.match(source, /let cachedIndexes: \{ revision: number; value: LocalStateIndexes \} \| null = null;/);
   assert.match(source, /function getLocalStateIndexes\(state: LocalState\)/);
-  assert.match(source, /cachedIndexes\?\.revision === stateRevision/);
+  assert.match(source, /snapshot\.cachedIndexes\?\.revision === snapshot\.stateRevision/);
   assert.doesNotMatch(
     source,
     /\.map\(\(video\) => mapVideo\(state, video, args\.folderId\)\)\s*\.filter/
@@ -24,7 +25,7 @@ test("manager video queries reuse revision-bound local indexes", async () => {
 });
 
 test("manager video queries slice ids before mapping visible DTOs", async () => {
-  const source = await readFile(backgroundPath, "utf8");
+  const source = await readBackgroundModuleSources(extensionRoot);
 
   assert.match(
     source,
@@ -34,7 +35,7 @@ test("manager video queries slice ids before mapping visible DTOs", async () => 
 });
 
 test("manager folder views sort by the selected folder relation timestamp", async () => {
-  const source = await readFile(backgroundPath, "utf8");
+  const source = await readBackgroundModuleSources(extensionRoot);
 
   assert.match(
     source,
@@ -51,7 +52,7 @@ test("manager folder views sort by the selected folder relation timestamp", asyn
 });
 
 test("favorites sync does not promote missing fav_time rows with current time", async () => {
-  const source = await readFile(backgroundPath, "utf8");
+  const source = await readBackgroundModuleSources(extensionRoot);
 
   assert.match(source, /function resolveRemoteFavoriteAddedAt\(/);
   assert.match(
@@ -62,7 +63,7 @@ test("favorites sync does not promote missing fav_time rows with current time", 
 });
 
 test("favorites sync counts remote media skipped because bvid is missing", async () => {
-  const source = await readFile(backgroundPath, "utf8");
+  const source = await readBackgroundModuleSources(extensionRoot);
   const apiSource = await readFile(frontendApiPath, "utf8");
 
   assert.match(source, /skippedMissingBvid: number;/);

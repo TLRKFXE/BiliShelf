@@ -1,15 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readContentModuleSources } from "./helpers/content-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 async function readContentSource() {
-  const fullPath = path.resolve(__dirname, "..", "content.js");
-  const source = await readFile(fullPath, "utf8");
-  return source.replace(/\r\n/g, "\n");
+  return readContentModuleSources(path.resolve(__dirname, ".."));
 }
 
 test("content script mounts one collector without a redundant saved-folder summary", async () => {
@@ -27,17 +25,17 @@ test("collector shortcut opens the unified collector modal and wires remembered 
   const source = await readContentSource();
 
   assert.match(source, /QUICK_FAVORITE_SHORTCUT_STORAGE_KEY/);
-  assert.match(source, /from "\.\/utils\/collector-folder-memory\.js"/);
+  assert.match(source, /from "(?:\.\.?\/)+utils\/collector-folder-memory\.js"/);
   assert.match(source, /COLLECTOR_LAST_FOLDER_IDS_STORAGE_KEY/);
   assert.match(
     source,
-    /let activeQuickFavoriteShortcut = resolveStoredShortcut\(null\);/,
+    /(?:let )?activeQuickFavoriteShortcut[:=]\s*resolveStoredShortcut\(null\)/,
   );
   assert.match(
     source,
-    /matchesQuickFavoriteShortcut\(event,\s*activeQuickFavoriteShortcut\)/,
+    /matchesQuickFavoriteShortcut\(event,\s*(?:cs\.)?activeQuickFavoriteShortcut\)/,
   );
-  assert.match(source, /formatShortcutLabel\(activeQuickFavoriteShortcut\)/);
+  assert.match(source, /formatShortcutLabel\((?:cs\.)?activeQuickFavoriteShortcut\)/);
   assert.match(source, /changes\[QUICK_FAVORITE_SHORTCUT_STORAGE_KEY\]/);
   assert.match(
     source,
@@ -143,13 +141,13 @@ test("collector modal restores remembered folders on open and saves them only af
 test("collector custom tags keep comma-separated input while layering suggestion chips on top", async () => {
   const source = await readContentSource();
 
-  assert.match(source, /from "\.\/utils\/custom-tag-suggestions\.js"/);
+  assert.match(source, /from "(?:\.\.?\/)+utils\/custom-tag-suggestions\.js"/);
   assert.match(source, /id: "bl-custom-tag-suggestions"/);
   assert.match(source, /async function fetchAllCustomTags\(\)/);
   assert.match(source, /renderCustomTagSuggestions\(\);/);
   assert.match(
     source,
-    /customTagsInput\?\.addEventListener\("input", \(\) => \{/,
+    /(?:cs\.)?customTagsInput\?\.addEventListener\("input", \(\) => \{/,
   );
   assert.match(source, /appendSuggestedCustomTag\(/);
   assert.match(source, /findMatchingCustomTagSuggestions\(/);
@@ -161,7 +159,7 @@ test("collector enter handling respects IME and create-folder modal guards befor
   assert.match(source, /if \(event\.isComposing\) return;/);
   assert.match(
     source,
-    /if \(event\.key === "Enter"\) \{\s*if \(modal && !modal\.classList\.contains\("bl-hidden"\)\) return;\s*event\.preventDefault\(\);\s*void saveCollectorItem\(\);\s*\}/s,
+    /if \(event\.key === "Enter"\) \{\s*if \((?:cs\.)?modal && !(?:cs\.)?modal\.classList\.contains\("bl-hidden"\)\) return;\s*event\.preventDefault\(\);\s*void saveCollectorItem\(\);\s*\}/s,
   );
   assert.doesNotMatch(source, /void saveQuickFavorite\(\)/);
 });

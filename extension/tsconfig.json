@@ -2,6 +2,7 @@
   "extends": "./.wxt/tsconfig.json",
   "compilerOptions": {
     "target": "ES2022",
-    "types": ["chrome"]
+    "types": ["chrome"],
+    "allowImportingTsExtensions": true
   }
 }

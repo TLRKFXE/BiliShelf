@@ -86,7 +86,7 @@ test("mobile pagination is sticky, touch-sized, and safe-area aware", async () =
 });
 
 test("mobile manager copy is localized in Chinese and English", async () => {
-  const source = await readSource("lib", "manager-i18n.ts");
+  const source = await readSource("lib", "i18n", "common.ts");
 
   for (const key of [
     "mobile.browseFolders",

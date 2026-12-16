@@ -44,7 +44,7 @@ test("app wiring calls a folder playback start helper from the sidebar", async (
 });
 
 test("api module exposes a folder playback session start function", async () => {
-  const source = await readFrontendSource(["lib", "api.ts"]);
+  const source = await readFrontendSource(["lib", "api", "library.ts"]);
 
   assert.match(source, /export async function startFolderPlaybackSession\(/);
   assert.match(source, /"\/playback\/folder-session"/);

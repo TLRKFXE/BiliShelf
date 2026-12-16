@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -11,7 +12,9 @@ const backgroundPath = path.join(repoRoot, "extension", "entrypoints", "backgrou
 const backgroundUrl = pathToFileURL(backgroundPath).href;
 
 async function readBackgroundSource() {
-  const source = await readFile(backgroundPath, "utf8");
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
+  );
   return source.replace(/\r\n/g, "\n");
 }
 

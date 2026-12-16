@@ -16,6 +16,8 @@ import {
   isArticleUiUrl,
 } from "../utils/bili-action-sync.js";
 import { runBackgroundScenario } from "./helpers/background-runtime-harness.mjs";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
+import { readContentModuleSources } from "./helpers/content-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -212,8 +214,8 @@ test("article collector saves folder selection without touching video folders", 
 
 test("background and content expose paged article APIs and article-page capture", async () => {
   const [background, content] = await Promise.all([
-    readFile(path.join(repoRoot, "extension", "entrypoints", "background.ts"), "utf8"),
-    readFile(path.join(repoRoot, "extension", "content.js"), "utf8"),
+    readBackgroundModuleSources(path.join(repoRoot, "extension")),
+    readContentModuleSources(path.join(repoRoot, "extension")),
   ]);
 
   assert.match(background, /if \(path === "\/articles"\) \{\s*return ok\(queryFavoriteArticles/);
@@ -235,7 +237,7 @@ test("background and content expose paged article APIs and article-page capture"
   assert.doesNotMatch(content, /innerHTML\.match\(\/BV/);
   assert.match(content, /requestLocalApi\("POST", "\/articles",/);
   assert.match(content, /requestLocalApi\(\s*"GET",\s*`\/articles\/by-key/);
-  assert.match(content, /articleMode \? "\/article-folders" : "\/folders"/);
+  assert.match(content, /cs\.articleMode \? "\/article-folders" : "\/folders"/);
   assert.match(content, /saveCollectorItem/);
 });
 

@@ -9,13 +9,15 @@ const srcRoot = path.resolve(__dirname, "..", "src");
 const readSource = (...parts) => readFile(path.join(srcRoot, ...parts), "utf8");
 
 test("article favorites have a paged manager route, panel, and navigation action", async () => {
-  const [router, app, header, panel, api] = await Promise.all([
+  const [router, appShell, secondaryComposable, header, panel, api] = await Promise.all([
     readSource("router", "index.ts"),
     readSource("App.vue"),
+    readSource("composables", "use-secondary-views.ts"),
     readSource("components", "layout", "ManagerHeader.vue"),
     readSource("components", "panels", "FavoriteArticlesPanel.vue"),
-    readSource("lib", "api.ts"),
+    readSource("lib", "api", "secondary.ts"),
   ]);
+  const app = `${appShell}\n${secondaryComposable}`;
 
   assert.match(router, /path: "\/articles"/);
   assert.match(app, /const articlesMode = computed\(\(\) => route\.name === "articles"\)/);
@@ -46,7 +48,7 @@ test("article favorites have a paged manager route, panel, and navigation action
 test("manager header groups article, comment, following-up, and data actions", async () => {
   const [header, i18n] = await Promise.all([
     readSource("components", "layout", "ManagerHeader.vue"),
-    readSource("lib", "manager-i18n.ts"),
+    readSource("lib", "i18n", "common.ts"),
   ]);
 
   assert.match(header, /header\.groupContent/);

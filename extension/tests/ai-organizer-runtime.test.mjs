@@ -5,9 +5,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { runBackgroundScenario } from "./helpers/background-runtime-harness.mjs";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const backgroundPath = path.resolve(__dirname, "..", "entrypoints", "background.ts");
+const extensionRoot = path.resolve(__dirname, "..");
 
 function baseState() {
   return {
@@ -95,7 +96,7 @@ test("organizer conflict hash ignores tag/manual metadata but tracks AI relation
 });
 
 test("background wires persisted organizer status, controls, apply, undo, and alarm recovery", async () => {
-  const source = await readFile(backgroundPath, "utf8");
+  const source = await readBackgroundModuleSources(extensionRoot);
   assert.match(source, /AI_ORGANIZER_TASK_KEY = "ai-organizer-task-v1"/);
   assert.match(source, /path === "\/ai\/organizer\/status"/);
   assert.match(source, /path === "\/ai\/organizer\/preview"/);
