@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -98,7 +99,9 @@ test("buildWebDavCollectionUrls expands nested directories in order and skips bl
 });
 
 test("background prepares WebDAV directories before connectivity probes and uploads", async () => {
-  const source = await readFile(backgroundPath, "utf8");
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
+  );
 
   assert.match(
     source,

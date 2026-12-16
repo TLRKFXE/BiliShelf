@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -44,10 +45,8 @@ test("README store metadata matches the current package version", async () => {
 });
 
 test("update checks use README stores and the GitHub latest release API", async () => {
-  const backgroundSource = await readRepoText(
-    "extension",
-    "entrypoints",
-    "background.ts",
+  const backgroundSource = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
   );
 
   assert.match(

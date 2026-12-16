@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readBackgroundModuleSources } from "../../extension/tests/helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -66,12 +67,7 @@ const headerPath = path.join(
   "layout",
   "ManagerHeader.vue",
 );
-const backgroundPath = path.join(
-  repoRoot,
-  "extension",
-  "entrypoints",
-  "background.ts",
-);
+const extensionRoot = path.join(repoRoot, "extension");
 
 test("sync status contract exposes durable progress, retry, and diagnostics", async () => {
   const [api, types] = await Promise.all([
@@ -121,7 +117,7 @@ test("all extension builds share an external sync monitor and live checkpoint re
     readAppSyncSource(),
     readFile(favoritesStatusPath, "utf8"),
     readFile(apiPath, "utf8"),
-    readFile(backgroundPath, "utf8"),
+    readBackgroundModuleSources(extensionRoot),
   ]);
 
   assert.match(app, /<FavoritesSyncStatusBar/);
@@ -157,7 +153,7 @@ test("sync monitor can be reopened during a running task without fetching folder
     readFile(dialogPath, "utf8"),
     readFile(apiPath, "utf8"),
     readFile(headerPath, "utf8"),
-    readFile(backgroundPath, "utf8"),
+    readBackgroundModuleSources(extensionRoot),
   ]);
 
   assert.match(app, /const favoritesSyncActive = computed/);
@@ -203,7 +199,7 @@ test("tag status bar exposes persisted progress and explicit task controls", asy
     readAppSyncSource(),
     readFile(apiPath, "utf8"),
     readFile(dialogPath, "utf8"),
-    readFile(backgroundPath, "utf8"),
+    readBackgroundModuleSources(extensionRoot),
   ]);
 
   assert.match(api, /phase: "idle" \| "running" \| "waiting" \| "paused"/);

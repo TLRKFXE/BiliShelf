@@ -7,6 +7,7 @@ import {
   normalizeRecoveredInvalidVideoMetadata,
   mergeRecoveredInvalidVideoFields,
 } from "../shared/invalid-video-recovery.js";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -88,9 +89,8 @@ test("mergeRecoveredInvalidVideoFields ignores non-invalid videos", () => {
 });
 
 test("background sync result and recovery routes expose invalid-video recovery contracts", async () => {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-    "utf8"
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
   );
 
   assert.match(source, /invalidVideosDetected/);

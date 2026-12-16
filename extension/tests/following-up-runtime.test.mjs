@@ -3,21 +3,21 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
 
 test("background exposes following-up list and import status routes", async () => {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-    "utf8"
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
   );
 
-  assert.match(source, /type FollowingUpImportStatus = \{/);
-  assert.match(source, /function defaultFollowingUpImportStatus\(\)/);
+  assert.match(source, /(?:export )?type FollowingUpImportStatus = \{/);
+  assert.match(source, /(?:export )?function defaultFollowingUpImportStatus\(\)/);
   assert.match(source, /let followingUpImportTask: Promise<void> \| null = null;/);
   assert.match(source, /let followingUpImportStatus: FollowingUpImportStatus =/);
-  assert.match(source, /function getFollowingUpImportStatus\(\)/);
+  assert.match(source, /(?:export )?function getFollowingUpImportStatus\(\)/);
   assert.match(source, /if \(method === "GET" && path === "\/following-ups"\)/);
   assert.match(source, /if \(method === "POST" && path === "\/sync\/bilibili\/following-ups\/start"\)/);
   assert.match(
@@ -34,17 +34,16 @@ test("background exposes following-up list and import status routes", async () =
 });
 
 test("background implements sequential following-up import with partial preservation", async () => {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-    "utf8"
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
   );
 
   assert.match(
     source,
-    /const BILI_FOLLOWING_UPS_API = "https:\/\/api\.bilibili\.com\/x\/relation\/followings";/
+    /(?:export )?const BILI_FOLLOWING_UPS_API =\s*"https:\/\/api\.bilibili\.com\/x\/relation\/followings";/
   );
-  assert.match(source, /const BILI_FOLLOWING_UPS_PAGE_GAP_MS = \d+;/);
-  assert.match(source, /type SyncFetchStage = "nav" \| "folders" \| "folderVideos" \| "followings";/);
+  assert.match(source, /(?:export )?const BILI_FOLLOWING_UPS_PAGE_GAP_MS = \d+;/);
+  assert.match(source, /(?:export )?type SyncFetchStage =\s*"nav" \| "folders" \| "folderVideos" \| "followings";/);
   assert.match(source, /const baseFollowedUps = \[\.\.\.initialState\.followedUps\];/);
   assert.match(source, /const importedRecords: NormalizedFollowedUpRecord\[] = \[];/);
   assert.match(

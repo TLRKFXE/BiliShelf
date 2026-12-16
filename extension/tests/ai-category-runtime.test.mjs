@@ -14,6 +14,8 @@ import {
   requestAiJson,
 } from "../shared/ai-category-runtime.js";
 
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
 
@@ -286,9 +288,8 @@ test("AI JSON requests honor zero temperature and small test responses", async (
 });
 
 test("background temporarily disables ai categorization routes", async () => {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-    "utf8",
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
   );
 
   assert.match(source, /const AI_CATEGORIES_ENABLED = false;/);

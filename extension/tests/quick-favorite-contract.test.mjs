@@ -1,14 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 async function readBackgroundSource() {
-  const fullPath = path.resolve(__dirname, "..", "entrypoints", "background.ts");
-  const source = await readFile(fullPath, "utf8");
+  const source = await readBackgroundModuleSources(path.resolve(__dirname, ".."));
   return source.replace(/\r\n/g, "\n");
 }
 

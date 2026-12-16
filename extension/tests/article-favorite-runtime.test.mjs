@@ -16,6 +16,7 @@ import {
   isArticleUiUrl,
 } from "../utils/bili-action-sync.js";
 import { runBackgroundScenario } from "./helpers/background-runtime-harness.mjs";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -212,7 +213,7 @@ test("article collector saves folder selection without touching video folders", 
 
 test("background and content expose paged article APIs and article-page capture", async () => {
   const [background, content] = await Promise.all([
-    readFile(path.join(repoRoot, "extension", "entrypoints", "background.ts"), "utf8"),
+    readBackgroundModuleSources(path.join(repoRoot, "extension")),
     readFile(path.join(repoRoot, "extension", "content.js"), "utf8"),
   ]);
 

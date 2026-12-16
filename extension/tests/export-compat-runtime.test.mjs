@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -221,7 +222,7 @@ test("json export excludes tags and tag links that only belong to deleted videos
 });
 
 test("legacy csv import path still accepts old timestamp columns and partition", async () => {
-  const source = await readFile(backgroundPath, "utf8");
+  const source = await readBackgroundModuleSources(path.join(repoRoot, "extension"));
 
   assert.match(
     source,

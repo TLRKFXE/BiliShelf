@@ -15,6 +15,7 @@ import {
   resolveTransientRetryPolicy,
   updateFavoritesSyncThrottleState,
 } from "../shared/favorites-sync-throttle.js";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -153,9 +154,8 @@ test("successful requests reduce the transient failure streak", () => {
 });
 
 test("background sync imports the throttle helper instead of fixed favorites pacing constants", async () => {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-    "utf8"
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
   );
 
   assert.match(source, /favorites-sync-throttle\.js/);
@@ -166,9 +166,8 @@ test("background sync imports the throttle helper instead of fixed favorites pac
 });
 
 test("background persists retry policy and wires only automatic retries to alarms", async () => {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-    "utf8"
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
   );
 
   assert.match(source, /resolveFavoritesFailurePolicy/);
@@ -187,9 +186,8 @@ test("background persists retry policy and wires only automatic retries to alarm
 });
 
 test("background startup restores persisted tag enrichment scheduling", async () => {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-    "utf8"
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
   );
 
   assert.match(source, /void restoreTagEnrichmentTask\(\)/);
@@ -200,9 +198,8 @@ test("background startup restores persisted tag enrichment scheduling", async ()
 });
 
 test("favorites sync only resumes an explicitly queued tag task", async () => {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-    "utf8"
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
   );
 
   assert.doesNotMatch(
@@ -215,9 +212,8 @@ test("favorites sync only resumes an explicitly queued tag task", async () => {
 });
 
 test("background alarm resumes only persisted waiting tag tasks", async () => {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-    "utf8"
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
   );
 
   assert.match(
@@ -227,9 +223,8 @@ test("background alarm resumes only persisted waiting tag tasks", async () => {
 });
 
 test("tag enrichment schedules persisted next-run timestamps", async () => {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-    "utf8"
+  const source = await readBackgroundModuleSources(
+    path.join(repoRoot, "extension"),
   );
 
   assert.match(source, /function scheduleTagEnrichment\(meta: TagEnrichmentMeta \| null\)/);
@@ -241,25 +236,39 @@ test("tag enrichment schedules persisted next-run timestamps", async () => {
 });
 
 test("background tag enrichment status bypasses the serialized withState queue", async () => {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-    "utf8"
-  );
+  const [routerSource, routesSource] = await Promise.all([
+    readFile(
+      path.join(repoRoot, "extension", "background", "router.ts"),
+      "utf8",
+    ),
+    readFile(
+      path.join(repoRoot, "extension", "background", "routes-sync-ai.ts"),
+      "utf8",
+    ),
+  ]);
 
   assert.match(
-    source,
-    /Fast-path status endpoints must bypass withState queue[\s\S]*if \(method === "GET" && path === "\/sync\/bilibili\/tag-enrichment\/status"\) \{[\s\S]*return ok\(getTagEnrichmentStatus\(snapshot\)\);[\s\S]*\}/
+    routesSource,
+    /bypass the serialized state mutation queue[\s\S]*if \(method === "GET" && path === "\/sync\/bilibili\/tag-enrichment\/status"\) \{[\s\S]*return ok\(getTagEnrichmentStatus\(snapshot\)\);[\s\S]*\}/
   );
-  const handleApiStart = source.indexOf("async function handleApi(");
-  const fastStatusIndex = source.indexOf(
-    'if (method === "GET" && path === "/sync/bilibili/tag-enrichment/status") {',
+  const handleApiStart = routerSource.indexOf("export async function handleApi(");
+  const preStateIndex = routerSource.indexOf(
+    "handlePreStateSyncAiRoutes(",
     handleApiStart,
   );
-  const serializedQueueIndex = source.indexOf(
+  const serializedQueueIndex = routerSource.indexOf(
     "return await withState(async (state) => {",
-    fastStatusIndex,
+    preStateIndex,
+  );
+  const fastStatusIndex = routesSource.indexOf(
+    'if (method === "GET" && path === "/sync/bilibili/tag-enrichment/status") {',
+  );
+  const preStateEndIndex = routesSource.indexOf(
+    "export async function handleStateSyncAiRoutes(",
   );
   assert.ok(handleApiStart >= 0);
-  assert.ok(fastStatusIndex > handleApiStart);
-  assert.ok(serializedQueueIndex > fastStatusIndex);
+  assert.ok(preStateIndex > handleApiStart);
+  assert.ok(serializedQueueIndex > preStateIndex);
+  assert.ok(fastStatusIndex >= 0);
+  assert.ok(preStateEndIndex > fastStatusIndex);
 });

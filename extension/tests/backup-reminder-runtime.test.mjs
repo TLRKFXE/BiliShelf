@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { runBackgroundScenario } from "./helpers/background-runtime-harness.mjs";
+import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -45,10 +46,7 @@ test("background backup reminder is due after seven days and once per local day"
 
 test("extension schedules hourly reminder alarms and declares notification permission", async () => {
   const [background, config] = await Promise.all([
-    readFile(
-      path.join(repoRoot, "extension", "entrypoints", "background.ts"),
-      "utf8",
-    ),
+    readBackgroundModuleSources(path.join(repoRoot, "extension")),
     readFile(path.join(repoRoot, "extension", "wxt.config.ts"), "utf8"),
   ]);
 
