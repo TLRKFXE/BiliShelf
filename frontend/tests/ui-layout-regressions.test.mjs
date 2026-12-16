@@ -241,7 +241,11 @@ test("app passes the persistent stage 2 tag task wiring into the sync import dia
 });
 
 test("app temporarily disables ai category entry points and background fetches", async () => {
-  const source = await readComponentSource(["App.vue"]);
+  const [appSource, aiManagerSource] = await Promise.all([
+    readComponentSource(["App.vue"]),
+    readComponentSource(["composables", "use-ai-manager.ts"]),
+  ]);
+  const source = `${appSource}\n${aiManagerSource}`;
 
   assert.match(source, /const AI_CATEGORIES_ENABLED = false;/);
   assert.match(

@@ -8,6 +8,29 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
 
 const appPath = path.join(repoRoot, "frontend", "src", "App.vue");
+const favoritesSyncComposablePath = path.join(
+  repoRoot,
+  "frontend",
+  "src",
+  "composables",
+  "use-favorites-sync.ts",
+);
+const tagEnrichmentComposablePath = path.join(
+  repoRoot,
+  "frontend",
+  "src",
+  "composables",
+  "use-tag-enrichment.ts",
+);
+
+async function readAppSyncSource() {
+  const [app, syncComposable, tagComposable] = await Promise.all([
+    readFile(appPath, "utf8"),
+    readFile(favoritesSyncComposablePath, "utf8"),
+    readFile(tagEnrichmentComposablePath, "utf8"),
+  ]);
+  return `${app}\n${syncComposable}\n${tagComposable}`;
+}
 const dialogPath = path.join(
   repoRoot,
   "frontend",
@@ -95,7 +118,7 @@ test("sync dialog renders current work, counters, skipped items, and explicit co
 
 test("all extension builds share an external sync monitor and live checkpoint refresh", async () => {
   const [app, component, api, background] = await Promise.all([
-    readFile(appPath, "utf8"),
+    readAppSyncSource(),
     readFile(favoritesStatusPath, "utf8"),
     readFile(apiPath, "utf8"),
     readFile(backgroundPath, "utf8"),
@@ -115,7 +138,7 @@ test("all extension builds share an external sync monitor and live checkpoint re
 });
 
 test("app polls automatic retries but leaves risk-paused jobs for explicit resume", async () => {
-  const source = await readFile(appPath, "utf8");
+  const source = await readAppSyncSource();
 
   assert.match(source, /const syncHistoryStatus = shallowRef<HistoryModelSyncStatus \| null>/);
   assert.match(source, /status\.phase === "waiting" && status\.retryAutomatic/);
@@ -130,7 +153,7 @@ test("app polls automatic retries but leaves risk-paused jobs for explicit resum
 
 test("sync monitor can be reopened during a running task without fetching folders first", async () => {
   const [app, dialog, api, header, background] = await Promise.all([
-    readFile(appPath, "utf8"),
+    readAppSyncSource(),
     readFile(dialogPath, "utf8"),
     readFile(apiPath, "utf8"),
     readFile(headerPath, "utf8"),
@@ -177,7 +200,7 @@ test("sync diagnostics have matching Chinese and English copy", async () => {
 test("tag status bar exposes persisted progress and explicit task controls", async () => {
   const [component, app, api, syncImport, background] = await Promise.all([
     readFile(tagStatusPath, "utf8"),
-    readFile(appPath, "utf8"),
+    readAppSyncSource(),
     readFile(apiPath, "utf8"),
     readFile(dialogPath, "utf8"),
     readFile(backgroundPath, "utf8"),

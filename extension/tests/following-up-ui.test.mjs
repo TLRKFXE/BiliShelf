@@ -13,11 +13,13 @@ async function readSource(relativePath) {
 }
 
 test("frontend exposes following-up types, API methods, and App view wiring", async () => {
-  const [typesSource, apiSource, appSource] = await Promise.all([
+  const [typesSource, apiSource, appShell, secondaryComposable] = await Promise.all([
     readSource("frontend/src/types.ts"),
     readSource("frontend/src/lib/api/secondary.ts"),
     readSource("frontend/src/App.vue"),
+    readSource("frontend/src/composables/use-secondary-views.ts"),
   ]);
+  const appSource = `${appShell}\n${secondaryComposable}`;
 
   assert.match(typesSource, /export type FollowedUp = \{/);
   assert.match(typesSource, /export type FollowingUpImportStatus = \{/);

@@ -45,10 +45,11 @@ test("empty saved-comment view tells users where the Bilibili action lives", asy
 });
 
 test("saved-comment manager uses paged API search and explicit local deletion", async () => {
-  const [api, app] = await Promise.all([
+  const [api, secondaryComposable] = await Promise.all([
     readSource("lib", "api", "secondary.ts"),
-    readSource("App.vue"),
+    readSource("composables", "use-secondary-views.ts"),
   ]);
+  const app = secondaryComposable;
 
   assert.match(api, /export async function fetchFavoriteComments/);
   assert.match(api, /params\.set\("page",/);
