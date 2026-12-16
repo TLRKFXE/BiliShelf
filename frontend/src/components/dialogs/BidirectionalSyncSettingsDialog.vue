@@ -22,16 +22,19 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "update:open": [value: boolean];
-  save: [payload: { biliToLocalEnabled: boolean }];
+  save: [payload: { biliToLocalEnabled: boolean; biliDeleteToLocalEnabled: boolean }];
   reload: [];
 }>();
 
 const localBiliToLocalEnabled = ref(false);
+const localBiliDeleteToLocalEnabled = ref(true);
 
 watch(
   () => [props.open, props.settings] as const,
   () => {
     localBiliToLocalEnabled.value = Boolean(props.settings?.biliToLocalEnabled);
+    localBiliDeleteToLocalEnabled.value =
+      props.settings?.biliDeleteToLocalEnabled !== false;
   },
   { immediate: true }
 );
@@ -42,6 +45,7 @@ function handleSubmit() {
   if (!canSubmit.value) return;
   emit("save", {
     biliToLocalEnabled: localBiliToLocalEnabled.value,
+    biliDeleteToLocalEnabled: localBiliDeleteToLocalEnabled.value,
   });
 }
 </script>
@@ -74,6 +78,22 @@ function handleSubmit() {
             </p>
             <p class="mt-1 text-xs text-muted-foreground">
               {{ t("sync.settings.biliToLocalDesc") }}
+            </p>
+          </div>
+        </label>
+        <label class="panel-surface flex items-start gap-3 rounded-lg border p-3.5">
+          <Checkbox
+            :model-value="localBiliDeleteToLocalEnabled"
+            :disabled="loading"
+            class="mt-0.5"
+            @update:model-value="localBiliDeleteToLocalEnabled = $event === true"
+          />
+          <div class="min-w-0">
+            <p class="flex items-center gap-1.5 text-sm font-medium">
+              {{ t("sync.settings.biliDeleteToLocalTitle") }}
+            </p>
+            <p class="mt-1 text-xs text-muted-foreground">
+              {{ t("sync.settings.biliDeleteToLocalDesc") }}
             </p>
           </div>
         </label>

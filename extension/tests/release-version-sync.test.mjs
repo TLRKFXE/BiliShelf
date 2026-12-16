@@ -73,7 +73,7 @@ test("update checks use README stores and the GitHub latest release API", async 
   assert.match(backgroundSource, /tag_name/);
   assert.match(
     backgroundSource,
-    /cdn\.jsdelivr\.net\/gh\/TLRKFXE\/BiliShelf@latest\/extension\/package\.json/,
+    /cdn\.jsdelivr\.net\/gh\/TLRKFXE\/BiliShelf@main\/extension\/package\.json/,
   );
   assert.doesNotMatch(backgroundSource, /0\.1\.5/);
 });

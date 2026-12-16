@@ -3,7 +3,8 @@
 		"ext:dev": "pnpm --dir extension run dev",
 		"ext:build:all": "pnpm --dir extension run build:all",
 		"ext:zip:all": "pnpm --dir extension run zip:all",
-		"ext:release:prepare": "pnpm --dir extension run release:prepare"
+		"ext:release:prepare": "pnpm --dir extension run release:prepare",
+		"version:bump": "node ./scripts/bump-version.mjs"
 	},
 	"dependencies": {
 		"@vueuse/core": "^14.2.1",

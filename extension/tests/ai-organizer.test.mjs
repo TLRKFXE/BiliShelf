@@ -233,3 +233,59 @@ test("undo preserves an AI folder that the user edited after apply", () => {
   assert.equal(preserved.origin, undefined);
   assert.equal(preserved.organizerId, undefined);
 });
+
+test("normalizes array, wrapped, and aliased taxonomy and assignment payloads", () => {
+  const fromArray = normalizeAiOrganizerTaxonomy(
+    [
+      { id: "dev", title: "开发教程", desc: "Programming" },
+      { slug: "music", label: "音乐现场" },
+    ],
+    5,
+  );
+  assert.deepEqual(
+    fromArray.map((item) => [item.key, item.name]),
+    [
+      ["dev", "开发教程"],
+      ["music", "音乐现场"],
+    ],
+  );
+
+  const fromWrapped = normalizeAiOrganizerTaxonomy(
+    {
+      data: {
+        taxonomy: {
+          tech: { folderName: "数码科技" },
+          life: "日常记录",
+        },
+      },
+    },
+    5,
+  );
+  assert.deepEqual(
+    fromWrapped.map((item) => [item.key, item.name]),
+    [
+      ["tech", "数码科技"],
+      ["life", "日常记录"],
+    ],
+  );
+
+  const assignments = normalizeAiOrganizerAssignments(
+    {
+      results: [
+        { item_key: "item-1", folder: "数码科技", confidence: 0.9 },
+        { id: "item-2", category_key: "life", confidence: 0.8 },
+      ],
+    },
+    [
+      { itemKey: "item-1", videoId: 1 },
+      { itemKey: "item-2", videoId: 2 },
+    ],
+    fromWrapped,
+    0.65,
+  );
+  assert.equal(assignments.invalid, 0);
+  assert.deepEqual(
+    assignments.assignments.map((item) => item.folderKey),
+    ["tech", "life"],
+  );
+});

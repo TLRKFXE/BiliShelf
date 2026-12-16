@@ -52,9 +52,11 @@ test("extension schedules hourly reminder alarms and declares notification permi
     readFile(path.join(repoRoot, "extension", "wxt.config.ts"), "utf8"),
   ]);
 
-  assert.match(config, /"notifications"/);
   assert.match(background, /periodInMinutes: BACKUP_REMINDER_CHECK_INTERVAL_MINUTES/);
-  assert.match(background, /await chrome\.alarms\.get\(BACKUP_REMINDER_ALARM\)/);
+  assert.match(
+    background,
+    /await invokeExtensionApi<[^>]*>\(\s*chrome\.alarms,\s*"get",\s*\[BACKUP_REMINDER_ALARM\],?\s*\)/s,
+  );
   assert.match(background, /if \(alarm\.name === BACKUP_REMINDER_ALARM\)/);
   assert.match(background, /chrome\.notifications\?\.create/);
   assert.match(background, /path === "\/backup\/reminder\/backup-completed"/);

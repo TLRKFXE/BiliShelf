@@ -5,7 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  buildArticlePayloadFromDynamicDetail,
   buildArticleSourceKey,
+  normalizeCvId,
   normalizeFavoriteArticle,
 } from "../shared/article-favorite.js";
 import {
@@ -229,8 +231,223 @@ test("background and content expose paged article APIs and article-page capture"
   );
   assert.match(content, /isArticleUiUrl/);
   assert.match(content, /pickArticlePayload/);
+  assert.match(content, /fetchDynamicArticleDetail/);
+  assert.doesNotMatch(content, /innerHTML\.match\(\/BV/);
   assert.match(content, /requestLocalApi\("POST", "\/articles",/);
   assert.match(content, /requestLocalApi\(\s*"GET",\s*`\/articles\/by-key/);
   assert.match(content, /articleMode \? "\/article-folders" : "\/folders"/);
   assert.match(content, /saveCollectorItem/);
+});
+
+test("t.bilibili.com dynamics map to article mode and deduplicate with opus URLs", () => {
+  const dynUrl = "https://t.bilibili.com/602188697334024380";
+  const opusUrl = "https://www.bilibili.com/opus/602188697334024380";
+  assert.equal(isArticleUiUrl(dynUrl), true);
+  assert.equal(isActionSyncPageUrl(dynUrl), true);
+  assert.equal(extractOpusId(dynUrl), "602188697334024380");
+  assert.equal(
+    buildArticleSourceKey(extractOpusId(dynUrl)),
+    buildArticleSourceKey(extractOpusId(opusUrl)),
+  );
+});
+
+test("dynamic detail builder preserves forwarder info, original post, embedded video, and cvId", () => {
+  const forwardedVideo = buildArticlePayloadFromDynamicDetail(
+    {
+      id_str: "385190177693666264",
+      type: "DYNAMIC_TYPE_FORWARD",
+      modules: {
+        module_author: {
+          name: "Forwarder",
+          mid: 208259,
+          face: "https://i0.hdslb.com/forwarder.png",
+        },
+        module_dynamic: {
+          desc: { text: "转发附言内容" },
+          major: null,
+        },
+      },
+      orig: {
+        id_str: "385078426940755424",
+        type: "DYNAMIC_TYPE_AV",
+        modules: {
+          module_author: { name: "OrigUploader", mid: 8047632 },
+          module_dynamic: {
+            desc: { text: "原动态文案" },
+            major: {
+              archive: {
+                bvid: "BV1FV411d7u7",
+                aid: "412935552",
+                title: "原视频标题",
+                desc: "原视频简介",
+                cover: "http://i0.hdslb.com/cover.jpg",
+                jump_url: "//www.bilibili.com/video/BV1FV411d7u7",
+              },
+            },
+          },
+        },
+      },
+    },
+    { sourceUrl: "https://t.bilibili.com/385190177693666264" },
+  );
+
+  assert.equal(forwardedVideo.sourceKey, "opus:385190177693666264");
+  assert.equal(forwardedVideo.authorName, "Forwarder");
+  assert.equal(forwardedVideo.origOpusId, "385078426940755424");
+  assert.equal(forwardedVideo.origAuthorName, "OrigUploader");
+  assert.match(forwardedVideo.origContent, /原动态文案/);
+  assert.match(forwardedVideo.content, /转发附言内容/);
+  assert.match(forwardedVideo.content, /转发自 @OrigUploader/);
+  assert.equal(forwardedVideo.embeddedVideo?.bvid, "BV1FV411d7u7");
+  assert.equal(forwardedVideo.cvId, "");
+
+  const forwardedPlain = buildArticlePayloadFromDynamicDetail(
+    {
+      id_str: "998877665544332211",
+      type: "DYNAMIC_TYPE_FORWARD",
+      modules: {
+        module_author: { name: "Forwarder2", mid: 101 },
+        module_dynamic: { desc: { text: "纯文字转发" }, major: null },
+      },
+      orig: {
+        id_str: "112233445566778899",
+        type: "DYNAMIC_TYPE_WORD",
+        modules: {
+          module_author: { name: "OrigAuthor2", mid: 202 },
+          module_dynamic: { desc: { text: "原动态纯文本" }, major: null },
+        },
+      },
+    },
+    { sourceUrl: "https://t.bilibili.com/998877665544332211" },
+  );
+
+  assert.equal(forwardedPlain.embeddedVideo, null);
+  assert.equal(forwardedPlain.origOpusId, "112233445566778899");
+  assert.match(forwardedPlain.content, /纯文字转发/);
+  assert.match(forwardedPlain.content, /原动态纯文本/);
+
+  const columnArticle = buildArticlePayloadFromDynamicDetail(
+    {
+      id_str: "100515463227185759",
+      type: "DYNAMIC_TYPE_ARTICLE",
+      basic: { rid_str: "328714" },
+      modules: {
+        module_author: { name: "B站", mid: 1 },
+        module_dynamic: {
+          major: {
+            article: {
+              id: "328714",
+              jump_url: "//www.bilibili.com/read/cv328714/",
+              title: "公开信",
+              desc: "简短摘要",
+            },
+          },
+        },
+      },
+    },
+    {
+      content: "更完整的网页正文内容超过简短摘要的长度",
+      sourceUrl: "https://www.bilibili.com/opus/100515463227185759",
+    },
+  );
+  assert.equal(columnArticle.cvId, "cv328714");
+  assert.equal(columnArticle.content, "更完整的网页正文内容超过简短摘要的长度");
+
+  const drawDynamic = buildArticlePayloadFromDynamicDetail({
+    id_str: "602188697334024380",
+    type: "DYNAMIC_TYPE_DRAW",
+    basic: { rid_str: "175805161" },
+    modules: {
+      module_author: { name: "Drawer", mid: 2 },
+      module_dynamic: { major: { draw: { id: "175805161", items: [] } } },
+    },
+  });
+  assert.equal(drawDynamic.cvId, "");
+  assert.equal(normalizeCvId("CV328714"), "cv328714");
+});
+
+test("cvId and forwarded metadata round-trip through export/import and search", () => {
+  const result = runBackgroundScenario({
+    exports: [
+      "buildJsonExportResult",
+      "parseImportRows",
+      "applyImportRowsToState",
+      "handleReadOnlyApi",
+    ],
+    scenarioSource: `
+      const emptyState = () => ({
+        counters: { folder: 1, articleFolder: 1, video: 1, folderItem: 1, tag: 1, videoTag: 1, comment: 1, article: 1 },
+        folders: [], articleFolders: [], videos: [], folderItems: [], tags: [], videoTags: [],
+        followedUps: [], comments: [], articles: [], syncMeta: {}, ai: {},
+      });
+      const source = emptyState();
+      source.articleFolders.push({
+        id: 1,
+        name: "Columns",
+        description: null,
+        sortOrder: 1,
+        deletedAt: null,
+        createdAt: 1700000000000,
+        updatedAt: 1700000000000,
+      });
+      source.articles.push({
+        id: 1,
+        sourceKey: "opus:100515463227185759",
+        opusId: "100515463227185759",
+        cvId: "cv328714",
+        title: "Column with cvId",
+        summary: "Summary",
+        content: "Content",
+        coverUrl: "",
+        authorName: "Author",
+        authorMid: "1",
+        authorAvatarUrl: "",
+        sourceUrl: "https://www.bilibili.com/opus/100515463227185759",
+        origOpusId: "385078426940755424",
+        origAuthorName: "OrigAuthor",
+        origAuthorMid: "2",
+        origContent: "Original body",
+        embeddedVideo: {
+          bvid: "BV1FV411d7u7",
+          aid: "412935552",
+          title: "Video title",
+          url: "https://www.bilibili.com/video/BV1FV411d7u7/",
+          coverUrl: "",
+        },
+        folderIds: [1],
+        savedAt: 1700000000000,
+        updatedAt: 1700000000000,
+        deletedAt: null,
+      });
+      const exported = buildJsonExportResult(source);
+      const parsed = parseImportRows("json", exported.content);
+      const target = emptyState();
+      applyImportRowsToState(
+        target,
+        parsed.rows,
+        parsed.skipped,
+        parsed.comments,
+        parsed.commentsSkipped,
+        parsed.articles,
+        parsed.followedUps,
+      );
+      const byCv = handleReadOnlyApi(target, "/articles", new URLSearchParams({ q: "cv328714" }));
+      const byBv = handleReadOnlyApi(target, "/articles", new URLSearchParams({ q: "BV1FV411d7u7" }));
+      return {
+        exportedArticle: JSON.parse(exported.content).articles[0],
+        restoredArticle: target.articles[0],
+        byCvCount: byCv.data?.items?.length || 0,
+        byBvCount: byBv.data?.items?.length || 0,
+      };
+    `,
+  }).result;
+
+  assert.equal(result.exportedArticle.cvId, "cv328714");
+  assert.equal(result.exportedArticle.origOpusId, "385078426940755424");
+  assert.equal(result.exportedArticle.embeddedVideo?.bvid, "BV1FV411d7u7");
+  assert.equal(result.restoredArticle.cvId, "cv328714");
+  assert.equal(result.restoredArticle.origAuthorName, "OrigAuthor");
+  assert.equal(result.restoredArticle.embeddedVideo?.bvid, "BV1FV411d7u7");
+  assert.equal(result.byCvCount, 1);
+  assert.equal(result.byBvCount, 1);
 });

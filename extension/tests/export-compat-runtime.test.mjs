@@ -223,7 +223,10 @@ test("json export excludes tags and tag links that only belong to deleted videos
 test("legacy csv import path still accepts old timestamp columns and partition", async () => {
   const source = await readFile(backgroundPath, "utf8");
 
-  assert.match(source, /publishAt: parseTimestampInput\(pick\(row, "publishAtMs"\) \|\| pick\(row, "publishAt"\)\)/);
+  assert.match(
+    source,
+    /publishAt: parseTimestampInput\(\s*pick\(row, "publishAtMs"\) \|\| pick\(row, "publishAt"\),?\s*\)/s,
+  );
   assert.match(
     source,
     /pick\(row, "favoriteAtMs"\) \|\|\s*pick\(row, "favoriteAt"\) \|\|\s*pick\(row, "addedAtMs"\) \|\|\s*pick\(row, "addedAt"\)/s,

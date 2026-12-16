@@ -86,8 +86,11 @@ import {
   dismissHistoryModelSyncStatus,
   acknowledgeExtensionUpdateNotice,
   checkExtensionUpdate,
+  clearDismissedExtensionUpdate,
+  dismissExtensionUpdate,
   dismissTagEnrichmentStatus,
   fetchExtensionUpdateStatus,
+  updateExtensionUpdateSettings,
   fetchTagEnrichmentStatus,
   fetchBidirectionalSyncSettings,
   fetchWebDavSettings,
@@ -346,6 +349,7 @@ const settingsSection = ref<
 >("ai");
 const extensionUpdateStatus = ref<ExtensionUpdateStatus | null>(null);
 const extensionUpdateLoading = ref(false);
+let extensionUpdateToastShown = false;
 const reopenAiOrganizerAfterSettings = ref(false);
 const aiSettings = ref<AiSettings | null>(null);
 const aiSettingsBusy = ref(false);
@@ -1890,6 +1894,7 @@ async function testAiSettingsFromUi(payload: {
 
 async function saveBidirectionalSyncSettings(payload: {
   biliToLocalEnabled: boolean;
+  biliDeleteToLocalEnabled: boolean;
 }) {
   if (!BILIBILI_LISTENER_SETTINGS_ENABLED) return;
   if (bidirectionalSyncSaving.value) return;
@@ -2313,10 +2318,59 @@ async function refreshExtensionUpdateState(options: { force?: boolean; announce?
         t("toast.extensionUpdatedDesc", { previous: status.notice.previousVersion }),
       );
       extensionUpdateStatus.value = await acknowledgeExtensionUpdateNotice();
+    } else if (
+      options.announce &&
+      status.hasActionableUpdate &&
+      !extensionUpdateToastShown
+    ) {
+      extensionUpdateToastShown = true;
+      notifySuccess(
+        t("toast.extensionUpdateAvailable", { version: status.latestLabel }),
+      );
     }
   } catch (error) {
     if (options.force) notifyError(t("toast.extensionUpdateCheckFail"), error);
     else console.warn("[extension-update] status failed:", error);
+  }
+}
+
+async function dismissExtensionUpdateFromUi() {
+  if (!EXTENSION_LOCAL_API_RUNTIME || extensionUpdateLoading.value) return;
+  extensionUpdateLoading.value = true;
+  try {
+    extensionUpdateStatus.value = await dismissExtensionUpdate(
+      extensionUpdateStatus.value?.latestVersion,
+    );
+  } catch (error) {
+    notifyError(t("toast.extensionUpdateCheckFail"), error);
+  } finally {
+    extensionUpdateLoading.value = false;
+  }
+}
+
+async function clearDismissedExtensionUpdateFromUi() {
+  if (!EXTENSION_LOCAL_API_RUNTIME || extensionUpdateLoading.value) return;
+  extensionUpdateLoading.value = true;
+  try {
+    extensionUpdateStatus.value = await clearDismissedExtensionUpdate();
+  } catch (error) {
+    notifyError(t("toast.extensionUpdateCheckFail"), error);
+  } finally {
+    extensionUpdateLoading.value = false;
+  }
+}
+
+async function updateExtensionUpdateAutoCheckFromUi(enabled: boolean) {
+  if (!EXTENSION_LOCAL_API_RUNTIME || extensionUpdateLoading.value) return;
+  extensionUpdateLoading.value = true;
+  try {
+    extensionUpdateStatus.value = await updateExtensionUpdateSettings({
+      autoCheckEnabled: enabled,
+    });
+  } catch (error) {
+    notifyError(t("toast.extensionUpdateCheckFail"), error);
+  } finally {
+    extensionUpdateLoading.value = false;
   }
 }
 
@@ -3643,6 +3697,7 @@ onBeforeUnmount(() => {
         :syncing="favoritesSyncActive"
         :exporting="exportingLibrary"
         :importing="importingLibrary"
+        :has-update-badge="Boolean(extensionUpdateStatus?.hasActionableUpdate)"
         @open-settings="openSettingsDialog()"
         @open-tags="toolsOpen = true"
         @open-ai-organizer="openAiOrganizerDialog"
@@ -4046,6 +4101,9 @@ onBeforeUnmount(() => {
       @set-comment-card-width="uiStore.setCommentCardWidth($event)"
       @set-article-card-width="uiStore.setArticleCardWidth($event)"
       @check-update="checkExtensionUpdateFromUi"
+      @dismiss-update="dismissExtensionUpdateFromUi"
+      @clear-dismiss-update="clearDismissedExtensionUpdateFromUi"
+      @set-auto-check-update="updateExtensionUpdateAutoCheckFromUi"
     />
 
     <AiOrganizerDialog

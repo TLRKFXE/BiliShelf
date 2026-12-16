@@ -1,0 +1,48 @@
+name: Bug 反馈 / Bug Report
+description: 反馈插件功能异常、页面兼容问题或同步故障
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈问题！请尽量提供浏览器环境、扩展版本与复现步骤，以便更快定位。
+  - type: dropdown
+    id: browser
+    attributes:
+      label: 浏览器环境 / Browser
+      options:
+        - Chrome (MV3)
+        - Microsoft Edge (MV3)
+        - Firefox (MV2)
+        - 其他 Chromium 内核浏览器
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: BiliShelf 插件版本 / Extension Version
+      placeholder: 例如 1.0.1.1
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤 / Description & Steps to Reproduce
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 出现 ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为 / Expected Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关控制台报错或截图（如有） / Console Errors or Screenshots
+      description: 可在扩展后台页面或 B 站页面 DevTools 控制台中查看。

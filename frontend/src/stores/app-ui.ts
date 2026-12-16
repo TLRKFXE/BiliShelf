@@ -156,13 +156,7 @@ export const useAppUiStore = defineStore("app-ui", () => {
     document.documentElement.lang = next;
     if (persist) {
       window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
-      try {
-        const runtimeChrome = (globalThis as { chrome?: { storage?: { local?: { set: (items: Record<string, string>) => Promise<void> | void } } } }).chrome;
-        if (runtimeChrome?.storage?.local) {
-          void runtimeChrome.storage.local.set({ [EXT_LOCALE_STORAGE_KEY]: next });
-        }
-      } catch {
-      }
+      void writeExtensionStorage({ [EXT_LOCALE_STORAGE_KEY]: next }).catch(() => {});
     }
   }
 

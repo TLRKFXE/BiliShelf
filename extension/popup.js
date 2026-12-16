@@ -9,6 +9,10 @@ import {
   createPopupToastGate,
   isModifierOnlyShortcutEvent,
 } from "./utils/popup-feedback.js";
+import {
+  getExtensionStorageArea,
+  invokeExtensionApi,
+} from "./shared/extension-storage.js";
 
 (function () {
   const THEME_KEY = "bili_like_ext_theme";
@@ -103,6 +107,31 @@ import {
       [LOCALE_EN]: "Recording cancelled",
     },
     "toast.initFail": { [LOCALE_ZH]: "初始化失败", [LOCALE_EN]: "Initialization failed" },
+    "update.title": {
+      [LOCALE_ZH]: "发现新版本 {version}",
+      [LOCALE_EN]: "Update available: {version}",
+    },
+    "update.badge.store": { [LOCALE_ZH]: "商店已发布", [LOCALE_EN]: "Store ready" },
+    "update.badge.pending": { [LOCALE_ZH]: "商店审核中", [LOCALE_EN]: "Store pending" },
+    "update.badge.github": { [LOCALE_ZH]: "GitHub 新版", [LOCALE_EN]: "GitHub release" },
+    "update.desc.store": {
+      [LOCALE_ZH]: "扩展商店已发布更新，建议前往更新。",
+      [LOCALE_EN]: "A new version is ready in your extension store.",
+    },
+    "update.desc.pending": {
+      [LOCALE_ZH]: "GitHub 已发布新版（商店审核中），可先查看发布页。",
+      [LOCALE_EN]: "A new release is live on GitHub while store review is pending.",
+    },
+    "update.desc.github": {
+      [LOCALE_ZH]: "可前往 GitHub Releases 查看更新说明或下载安装包。",
+      [LOCALE_EN]: "Open GitHub Releases for changelog and download.",
+    },
+    "update.button.open": { [LOCALE_ZH]: "前往更新", [LOCALE_EN]: "Update" },
+    "update.button.skip": { [LOCALE_ZH]: "忽略此版", [LOCALE_EN]: "Skip" },
+    "toast.updateSkipped": {
+      [LOCALE_ZH]: "已忽略版本 {version}",
+      [LOCALE_EN]: "Skipped version {version}",
+    },
   };
 
   function resolveLocaleFromBrowser() {
@@ -114,10 +143,28 @@ import {
     return language.startsWith("zh") ? LOCALE_ZH : LOCALE_EN;
   }
 
+  async function readLocalStorage(keys) {
+    const storage = getExtensionStorageArea();
+    if (!storage) return {};
+    return await storage.get(keys);
+  }
+
+  async function writeLocalStorage(items) {
+    const storage = getExtensionStorageArea();
+    if (!storage) return;
+    await storage.set(items);
+  }
+
+  async function removeLocalStorage(keys) {
+    const storage = getExtensionStorageArea();
+    if (!storage) return;
+    await storage.remove(keys);
+  }
+
   async function resolveLocale() {
     const fallback = resolveLocaleFromBrowser();
     try {
-      const result = await chrome.storage.local.get([LOCALE_KEY]);
+      const result = await readLocalStorage([LOCALE_KEY]);
       const saved = result?.[LOCALE_KEY];
       if (saved === LOCALE_ZH || saved === LOCALE_EN) return saved;
     } catch {
@@ -147,6 +194,91 @@ import {
   const shortcutStartRecordingBtn = document.getElementById("shortcut-start-recording");
   const shortcutRestoreDefaultBtn = document.getElementById("shortcut-restore-default");
   const shortcutClearBtn = document.getElementById("shortcut-clear");
+  const popupVersionPill = document.getElementById("popup-version");
+  const updateBanner = document.getElementById("update-banner");
+  const updateBannerTitle = document.getElementById("update-banner-title");
+  const updateBannerTag = document.getElementById("update-banner-tag");
+  const updateBannerDesc = document.getElementById("update-banner-desc");
+  const updateBannerOpenBtn = document.getElementById("update-banner-open");
+  const updateBannerSkipBtn = document.getElementById("update-banner-skip");
+  let activeUpdateStatus = null;
+
+  function requestBackgroundApi(method, path, body) {
+    return new Promise((resolve) => {
+      if (!chrome?.runtime?.sendMessage) {
+        resolve(null);
+        return;
+      }
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve(null);
+        }
+      }, 2000);
+      try {
+        chrome.runtime.sendMessage(
+          { type: "BILISHELF_API", request: { method, path, body } },
+          (response) => {
+            window.clearTimeout(timer);
+            if (settled) return;
+            settled = true;
+            void chrome.runtime.lastError;
+            resolve(response?.ok ? response.data : null);
+          },
+        );
+      } catch {
+        window.clearTimeout(timer);
+        if (!settled) {
+          settled = true;
+          resolve(null);
+        }
+      }
+    });
+  }
+
+  function renderVersionAndUpdateBanner() {
+    const version = chrome?.runtime?.getManifest?.().version || "";
+    if (popupVersionPill) {
+      if (version) {
+        popupVersionPill.textContent = `v${version}`;
+        popupVersionPill.hidden = false;
+      } else {
+        popupVersionPill.hidden = true;
+      }
+    }
+    if (!updateBanner) return;
+    if (!activeUpdateStatus?.hasActionableUpdate) {
+      updateBanner.hidden = true;
+      return;
+    }
+    const label =
+      activeUpdateStatus.latestLabel || `v${activeUpdateStatus.latestVersion}`;
+    if (updateBannerTitle) {
+      updateBannerTitle.textContent = t("update.title", { version: label });
+    }
+    if (updateBannerTag) {
+      updateBannerTag.textContent = activeUpdateStatus.storeUpdateAvailable
+        ? t("update.badge.store")
+        : activeUpdateStatus.storePending
+          ? t("update.badge.pending")
+          : t("update.badge.github");
+    }
+    if (updateBannerDesc) {
+      updateBannerDesc.textContent = activeUpdateStatus.storeUpdateAvailable
+        ? t("update.desc.store")
+        : activeUpdateStatus.storePending
+          ? t("update.desc.pending")
+          : t("update.desc.github");
+    }
+    if (updateBannerOpenBtn) {
+      updateBannerOpenBtn.textContent = t("update.button.open");
+    }
+    if (updateBannerSkipBtn) {
+      updateBannerSkipBtn.textContent = t("update.button.skip");
+    }
+    updateBanner.hidden = false;
+  }
 
   function applyI18n() {
     document.documentElement.lang = activeLocale === LOCALE_ZH ? "zh-CN" : "en";
@@ -178,6 +310,7 @@ import {
     if (openManagerBtn) openManagerBtn.textContent = t("button.openManager");
     if (openVideoBtn) openVideoBtn.textContent = t("button.openVideo");
     renderShortcutState();
+    renderVersionAndUpdateBanner();
   }
 
   function showToast(message, type = "success") {
@@ -210,7 +343,7 @@ import {
 
   async function getThemeMode() {
     try {
-      const result = await chrome.storage.local.get([THEME_KEY]);
+      const result = await readLocalStorage([THEME_KEY]);
       const mode = result?.[THEME_KEY];
       if (mode === "light" || mode === "dark" || mode === "auto") return mode;
     } catch {
@@ -219,12 +352,12 @@ import {
   }
 
   async function setThemeMode(mode) {
-    await chrome.storage.local.set({ [THEME_KEY]: mode });
+    await writeLocalStorage({ [THEME_KEY]: mode });
   }
 
   async function getShortcutConfig() {
     try {
-      const result = await chrome.storage.local.get([QUICK_FAVORITE_SHORTCUT_STORAGE_KEY]);
+      const result = await readLocalStorage([QUICK_FAVORITE_SHORTCUT_STORAGE_KEY]);
       return resolveStoredShortcut(result?.[QUICK_FAVORITE_SHORTCUT_STORAGE_KEY] ?? null);
     } catch {
       return resolveStoredShortcut(null);
@@ -281,14 +414,19 @@ import {
   }
 
   async function notifyActiveTabThemeChanged(mode) {
-    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    for (const tab of tabs) {
+    const tabs = await invokeExtensionApi(chrome.tabs, "query", [
+      { active: true, currentWindow: true },
+    ]);
+    for (const tab of Array.isArray(tabs) ? tabs : []) {
       if (!tab.id) continue;
       try {
-        await chrome.tabs.sendMessage(tab.id, {
-          type: "bl-theme-updated",
-          theme: mode,
-        });
+        await invokeExtensionApi(chrome.tabs, "sendMessage", [
+          tab.id,
+          {
+            type: "bl-theme-updated",
+            theme: mode,
+          },
+        ]);
       } catch {
       }
     }
@@ -306,7 +444,7 @@ import {
   }
 
   async function saveCustomShortcut(record) {
-    await chrome.storage.local.set({
+    await writeLocalStorage({
       [QUICK_FAVORITE_SHORTCUT_STORAGE_KEY]: {
         mode: "custom",
         altKey: record.altKey,
@@ -320,14 +458,14 @@ import {
   }
 
   async function disableShortcut() {
-    await chrome.storage.local.set({
+    await writeLocalStorage({
       [QUICK_FAVORITE_SHORTCUT_STORAGE_KEY]: { mode: "disabled" },
     });
     activeShortcut = resolveStoredShortcut({ mode: "disabled" });
   }
 
   async function restoreDefaultShortcut() {
-    await chrome.storage.local.remove(QUICK_FAVORITE_SHORTCUT_STORAGE_KEY);
+    await removeLocalStorage(QUICK_FAVORITE_SHORTCUT_STORAGE_KEY);
     activeShortcut = resolveStoredShortcut(null);
   }
 
@@ -427,13 +565,40 @@ import {
     chrome.storage.onChanged.addListener(handleStorageChanged);
 
     openManagerBtn?.addEventListener("click", async () => {
-      await chrome.tabs.create({ url: MANAGER_URL });
+      await invokeExtensionApi(chrome.tabs, "create", [{ url: MANAGER_URL }]);
       showToast(t("toast.managerOpened"));
     });
 
     openVideoBtn?.addEventListener("click", async () => {
-      await chrome.tabs.create({ url: BILIBILI_VIDEO_URL });
+      await invokeExtensionApi(chrome.tabs, "create", [{ url: BILIBILI_VIDEO_URL }]);
       showToast(t("toast.biliOpened"));
+    });
+
+    updateBannerOpenBtn?.addEventListener("click", async () => {
+      const targetUrl =
+        activeUpdateStatus?.preferredUrl ||
+        activeUpdateStatus?.githubUrl ||
+        activeUpdateStatus?.releasesUrl;
+      if (!targetUrl) return;
+      await invokeExtensionApi(chrome.tabs, "create", [{ url: targetUrl }]);
+    });
+
+    updateBannerSkipBtn?.addEventListener("click", async () => {
+      const targetVersion = activeUpdateStatus?.latestVersion;
+      const next = await requestBackgroundApi("POST", "/app/update/dismiss", {
+        version: targetVersion,
+      });
+      activeUpdateStatus = next;
+      renderVersionAndUpdateBanner();
+      if (targetVersion) {
+        showToast(t("toast.updateSkipped", { version: `v${targetVersion}` }), "info");
+      }
+    });
+
+    void requestBackgroundApi("GET", "/app/update/status").then((status) => {
+      if (!status) return;
+      activeUpdateStatus = status;
+      renderVersionAndUpdateBanner();
     });
   }
 

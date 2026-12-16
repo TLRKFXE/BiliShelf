@@ -75,21 +75,36 @@ export function isArticleUiUrl(rawUrl) {
   const parsed = safeParseUrl(rawUrl);
   if (!parsed) return false;
   const hostname = parsed.hostname.toLowerCase();
+  const path = parsed.pathname || "";
+  if (hostname === "t.bilibili.com" && /^\/\d+/i.test(path)) {
+    return true;
+  }
   return (
     (hostname === "www.bilibili.com" || hostname === "bilibili.com") &&
-    (/^\/opus\/\d+/i.test(parsed.pathname || "") ||
-      /^\/read\/cv\d+/i.test(parsed.pathname || ""))
+    (/^\/opus\/\d+/i.test(path) || /^\/read\/cv\d+/i.test(path))
   );
 }
 
 export function extractOpusId(rawUrl) {
   const parsed = safeParseUrl(rawUrl);
   if (!parsed) return "";
+  const hostname = parsed.hostname.toLowerCase();
+  const path = parsed.pathname || "";
+  if (hostname === "t.bilibili.com") {
+    return path.match(/^\/(\d+)/i)?.[1] || "";
+  }
   return (
-    parsed.pathname.match(/^\/opus\/(\d+)/i)?.[1] ||
-    parsed.pathname.match(/^\/read\/cv(\d+)/i)?.[1] ||
+    path.match(/^\/opus\/(\d+)/i)?.[1] ||
+    path.match(/^\/read\/cv(\d+)/i)?.[1] ||
     ""
   );
+}
+
+export function extractCvId(rawUrl) {
+  const parsed = safeParseUrl(rawUrl);
+  if (!parsed) return "";
+  const match = (parsed.pathname || "").match(/^\/read\/cv(\d+)/i);
+  return match?.[1] ? `cv${match[1]}` : "";
 }
 
 export function isActionSyncPageUrl(rawUrl) {

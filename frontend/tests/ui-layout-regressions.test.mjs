@@ -274,3 +274,22 @@ test("manager toasts use structured copy and the shared BiliShelf status treatme
   assert.match(styleSource, /border-left:\s*3px solid hsl\(var\(--toast-accent\)\)/);
   assert.match(styleSource, /\.app-toast-message__description/);
 });
+
+test("listener settings expose independent Bilibili deletion sync control", async () => {
+  const [aiDialog, syncDialog, i18nSource] = await Promise.all([
+    readComponentSource(["components", "dialogs", "AiSettingsDialog.vue"]),
+    readComponentSource([
+      "components",
+      "dialogs",
+      "BidirectionalSyncSettingsDialog.vue",
+    ]),
+    readComponentSource(["lib", "manager-i18n.ts"]),
+  ]);
+
+  assert.match(aiDialog, /biliDeleteToLocalEnabled/);
+  assert.match(aiDialog, /sync\.settings\.biliDeleteToLocalTitle/);
+  assert.match(syncDialog, /biliDeleteToLocalEnabled/);
+  assert.match(syncDialog, /sync\.settings\.biliDeleteToLocalTitle/);
+  assert.match(i18nSource, /"sync\.settings\.biliDeleteToLocalTitle"/);
+  assert.match(i18nSource, /"sync\.settings\.biliDeleteToLocalDesc"/);
+});

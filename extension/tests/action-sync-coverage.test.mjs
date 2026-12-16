@@ -7,6 +7,9 @@ import {
   extractFavoriteFolderIdFromUrl,
   isActionSyncPageUrl,
   isCollectorUiUrl,
+  isArticleUiUrl,
+  extractOpusId,
+  extractCvId,
   normalizeBvidToken,
   extractBvidFromAny,
   extractAidFromAny,
@@ -58,6 +61,10 @@ test('special media URL parsers return stable identifiers', () => {
   assert.equal(isSpecialMediaUrl('https://www.bilibili.com/bangumi/play/ss123'), true);
   assert.equal(isSpecialMediaUrl('https://www.bilibili.com/audio/au456'), true);
   assert.equal(isSpecialMediaUrl('https://www.bilibili.com/video/BV1xx411c7mD'), false);
+  assert.equal(isArticleUiUrl('https://t.bilibili.com/602188697334024380'), true);
+  assert.equal(extractOpusId('https://t.bilibili.com/602188697334024380'), '602188697334024380');
+  assert.equal(extractCvId('https://www.bilibili.com/read/cv328714'), 'cv328714');
+  assert.equal(extractCvId('https://www.bilibili.com/opus/100515463227185759'), '');
 });
 
 test('bvid parser is case-insensitive and preserves BV + suffix case', () => {

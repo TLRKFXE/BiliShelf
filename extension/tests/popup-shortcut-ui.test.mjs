@@ -40,12 +40,13 @@ test("popup shortcut logic reads storage, writes custom and disabled states, res
   const source = await readPopupScriptSource();
 
   assert.match(source, /from "\.\/utils\/popup-feedback\.js"/);
+  assert.match(source, /from "\.\/shared\/extension-storage\.js"/);
   assert.match(source, /QUICK_FAVORITE_SHORTCUT_STORAGE_KEY/);
-  assert.match(source, /chrome\.storage\.local\.get\(\[[^\]]*QUICK_FAVORITE_SHORTCUT_STORAGE_KEY[^\]]*\]\)/);
-  assert.match(source, /chrome\.storage\.local\.set\(\{\s*\[QUICK_FAVORITE_SHORTCUT_STORAGE_KEY\]:/);
+  assert.match(source, /readLocalStorage\(\[[^\]]*QUICK_FAVORITE_SHORTCUT_STORAGE_KEY[^\]]*\]\)/);
+  assert.match(source, /writeLocalStorage\(\{\s*\[QUICK_FAVORITE_SHORTCUT_STORAGE_KEY\]:/);
   assert.match(source, /mode:\s*"custom"/);
   assert.match(source, /mode:\s*"disabled"/);
-  assert.match(source, /chrome\.storage\.local\.remove\(QUICK_FAVORITE_SHORTCUT_STORAGE_KEY\)/);
+  assert.match(source, /removeLocalStorage\(QUICK_FAVORITE_SHORTCUT_STORAGE_KEY\)/);
   assert.match(source, /event\.key === "Escape"/);
   assert.match(source, /if \(isModifierOnlyShortcutEvent\(event\)\) \{\s*return;\s*\}/s);
   assert.match(source, /const toastGate = createPopupToastGate\(/);

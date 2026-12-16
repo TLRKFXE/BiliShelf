@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 
 import {
   compareExtensionVersions,
+  formatReleaseNotesSummary,
   normalizeExtensionVersion,
+  pickChannelAssetDownloadUrl,
   resolveExtensionReleaseChannel,
   resolveExtensionUpdateAvailability,
 } from "../shared/extension-update.js";
@@ -117,4 +119,49 @@ test("current 1.0.1 does not report the mislabeled 1.0.0 release as an update", 
   assert.equal(result.updateAvailable, false);
   assert.equal(result.storeUpdateAvailable, false);
   assert.equal(result.githubUpdateAvailable, false);
+  assert.equal(result.hasActionableUpdate, false);
+});
+
+test("ignoring a version suppresses actionable update flags until a newer version arrives", () => {
+  const skipped = resolveExtensionUpdateAvailability({
+    currentVersion: "1.0.1.1",
+    storeVersion: "1.0.1.1",
+    storeUrl: "https://store.example/item",
+    githubVersion: "1.0.2",
+    githubLabel: "v1.0.2",
+    githubUrl: "https://github.example/release",
+    ignoredVersion: "1.0.2",
+  });
+
+  assert.equal(skipped.updateAvailable, true);
+  assert.equal(skipped.ignored, true);
+  assert.equal(skipped.hasActionableUpdate, false);
+
+  const newer = resolveExtensionUpdateAvailability({
+    currentVersion: "1.0.1.1",
+    storeVersion: "1.0.1.1",
+    storeUrl: "https://store.example/item",
+    githubVersion: "1.0.3",
+    githubLabel: "v1.0.3",
+    githubUrl: "https://github.example/release",
+    ignoredVersion: "1.0.2",
+  });
+
+  assert.equal(newer.updateAvailable, true);
+  assert.equal(newer.ignored, false);
+  assert.equal(newer.hasActionableUpdate, true);
+});
+
+test("release notes formatter and channel zip picker normalize GitHub release payloads", () => {
+  const notes = formatReleaseNotesSummary("<!-- comment -->\r\n## Changes\r\n\r\n\r\n- Fix #14");
+  assert.equal(notes, "## Changes\n\n- Fix #14");
+
+  const assets = [
+    { name: "bilishelf-extension-1.0.2-chrome.zip", browser_download_url: "https://example.com/chrome.zip" },
+    { name: "bilishelf-extension-1.0.2-edge.zip", browser_download_url: "https://example.com/edge.zip" },
+    { name: "bilishelf-extension-1.0.2-firefox.zip", browser_download_url: "https://example.com/firefox.zip" },
+  ];
+  assert.equal(pickChannelAssetDownloadUrl(assets, "chrome"), "https://example.com/chrome.zip");
+  assert.equal(pickChannelAssetDownloadUrl(assets, "edge"), "https://example.com/edge.zip");
+  assert.equal(pickChannelAssetDownloadUrl(assets, "firefox"), "https://example.com/firefox.zip");
 });

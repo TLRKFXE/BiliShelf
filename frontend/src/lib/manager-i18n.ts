@@ -239,6 +239,21 @@ export const MANAGER_I18N: Record<string, Record<Locale, string>> = {
     "en-US": "GitHub has a newer version, while the store may still be reviewing or syncing it. The store is preferred, but you can open the GitHub Release directly.",
   },
   "settings.updateAvailable": { "zh-CN": "发现新版本 {version}", "en-US": "Update available: {version}" },
+  "settings.upToDateBadge": { "zh-CN": "已是最新", "en-US": "Up to date" },
+  "settings.updateIgnoredBadge": { "zh-CN": "已忽略此版本", "en-US": "Skipped" },
+  "settings.releaseNotes": { "zh-CN": "更新内容", "en-US": "Release notes" },
+  "settings.publishedAt": { "zh-CN": "发布于 {time}", "en-US": "Published {time}" },
+  "settings.downloadPackage": { "zh-CN": "下载安装包 (.zip)", "en-US": "Download ZIP" },
+  "settings.skipVersion": { "zh-CN": "忽略此版本", "en-US": "Skip this version" },
+  "settings.unskipVersion": { "zh-CN": "恢复提醒", "en-US": "Restore alert" },
+  "settings.autoCheckUpdateTitle": {
+    "zh-CN": "后台自动检查更新",
+    "en-US": "Check for updates automatically",
+  },
+  "settings.autoCheckUpdateDesc": {
+    "zh-CN": "每日静默检查 GitHub 与扩展商店版本，发现新版时在插件图标显示 NEW 提示。",
+    "en-US": "Silently check GitHub and store channels daily and show a NEW badge when an update is available.",
+  },
   "settings.checkUpdate": { "zh-CN": "检查更新", "en-US": "Check for updates" },
   "settings.openStore": { "zh-CN": "打开扩展商店", "en-US": "Open extension store" },
   "settings.openGithubRelease": { "zh-CN": "打开 GitHub Release", "en-US": "Open GitHub Release" },
@@ -724,6 +739,16 @@ export const MANAGER_I18N: Record<string, Record<Locale, string>> = {
       "在视频页检测到 B站原生收藏动作后，自动将该视频与远端收藏夹状态对账到本地。",
     "en-US":
       "When native favorite actions are detected on Bilibili pages, this video is reconciled to match remote favorite folders.",
+  },
+  "sync.settings.biliDeleteToLocalTitle": {
+    "zh-CN": "B站取消收藏时同步删除/移出插件记录",
+    "en-US": "Sync Bilibili removals and unfavorites to local",
+  },
+  "sync.settings.biliDeleteToLocalDesc": {
+    "zh-CN":
+      "默认开启。开启后，B站端移出收藏夹或取消收藏会同步移除对应本地关联（无归属视频进入回收站）；关闭则保留本地备份，仅同步新增收藏。",
+    "en-US":
+      "Enabled by default. When on, removing or unfavoriting on Bilibili removes local folder links; turn off to preserve local backups and sync additions only.",
   },
   "sync.settings.localToBiliTitle": {
     "zh-CN": "插件收藏时同步到B站",
@@ -1985,6 +2010,10 @@ const MANAGER_I18N_ZH_OVERRIDES: Record<string, string> = {
   "sync.settings.biliToLocalTitle": "B 站 -> 插件：同步收藏动作",
   "sync.settings.biliToLocalDesc":
     "检测到 B 站原生收藏动作后，自动按远端收藏夹状态对账到本地。",
+  "sync.settings.biliDeleteToLocalTitle":
+    "B 站取消收藏 / 移出时同步到插件",
+  "sync.settings.biliDeleteToLocalDesc":
+    "默认开启：B 站端取消收藏或移出收藏夹时同步移出本地关联；关闭则保留插件内的本地备份，仅同步新增收藏。",
   "sync.settings.localToBiliTitle": "插件 -> B 站：同步收藏动作",
   "sync.settings.localToBiliDesc":
     "在插件中收藏时，尝试同步写回已绑定远端 media_id 的 B 站收藏夹。",

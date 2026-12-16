@@ -42,6 +42,7 @@ const props = defineProps<{
   syncing: boolean;
   exporting: boolean;
   importing: boolean;
+  hasUpdateBadge?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -127,11 +128,17 @@ function exportData(format: "json" | "csv") {
       <Button
         size="icon"
         variant="outline"
+        class="relative"
         :title="props.t('settings.title')"
         :aria-label="props.t('settings.title')"
         @click="emit('open-settings')"
       >
         <Settings class="h-4 w-4" />
+        <span
+          v-if="props.hasUpdateBadge"
+          class="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-background"
+          aria-hidden="true"
+        />
       </Button>
     </div>
 

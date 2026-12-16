@@ -113,3 +113,157 @@ test("background wires persisted organizer status, controls, apply, undo, and al
   assert.match(source, /persistedSnapshot\?\.runId !== id/);
   assert.match(source, /aiOrganizerStartPending \|\| aiOrganizerApplyPending/);
 });
+
+test("processAiOrganizerPlanning retries once with format reminder when first response lacks valid JSON or folders", () => {
+  const payload = runBackgroundScenario({
+    exports: ["processAiOrganizerPlanning", "writeState", "writeStoredValues"],
+    preImportSource: `
+      const idbStore = new Map();
+      const database = {
+        objectStoreNames: { contains() { return true; } },
+        transaction() {
+          const tx = {
+            oncomplete: null,
+            onerror: null,
+            objectStore() {
+              return {
+                get(key) {
+                  const request = {};
+                  queueMicrotask(() => {
+                    request.result = idbStore.has(key) ? { key, value: idbStore.get(key) } : undefined;
+                    request.onsuccess?.();
+                  });
+                  return request;
+                },
+                put(entry) {
+                  idbStore.set(entry.key, entry.value);
+                  const request = {};
+                  queueMicrotask(() => {
+                    request.onsuccess?.();
+                    tx.oncomplete?.();
+                  });
+                  return request;
+                },
+                delete(key) {
+                  idbStore.delete(key);
+                  const request = {};
+                  queueMicrotask(() => {
+                    request.onsuccess?.();
+                    tx.oncomplete?.();
+                  });
+                  return request;
+                },
+              };
+            },
+          };
+          return tx;
+        },
+      };
+      globalThis.indexedDB = {
+        open() {
+          const request = { result: database };
+          queueMicrotask(() => request.onsuccess?.());
+          return request;
+        },
+      };
+
+      let calls = 0;
+      globalThis.__aiCalls = 0;
+      globalThis.fetch = async () => {
+        calls += 1;
+        globalThis.__aiCalls = calls;
+        const content = calls === 1
+          ? "Sorry, here are some ideas without JSON."
+          : JSON.stringify({
+              folders: [
+                { key: "tech", name: "技术", description: "Tech" },
+                { key: "life", name: "生活", description: "Life" },
+              ],
+            });
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ choices: [{ message: { content } }] }),
+        };
+      };
+    `,
+    scenarioSource: `
+      const state = {
+        counters: { folder: 1, articleFolder: 1, video: 3, folderItem: 1, tag: 1, videoTag: 1, comment: 1, article: 1 },
+        folders: [],
+        articleFolders: [],
+        videos: [
+          { id: 1, bvid: "BV1", title: "One", uploader: "UP", description: "", partition: "Tech", bvidUrl: "https://www.bilibili.com/video/BV1", isInvalid: false, deletedAt: null, createdAt: 1, updatedAt: 1 },
+          { id: 2, bvid: "BV2", title: "Two", uploader: "UP", description: "", partition: "Life", bvidUrl: "https://www.bilibili.com/video/BV2", isInvalid: false, deletedAt: null, createdAt: 1, updatedAt: 1 },
+        ],
+        folderItems: [],
+        tags: [],
+        videoTags: [],
+        followedUps: [],
+        comments: [],
+        articles: [],
+        syncMeta: {},
+        ai: {
+          provider: "openai-compatible",
+          customProviderName: "Test",
+          baseUrl: "https://relay.example.com/v1",
+          apiKey: "secret",
+          model: "test-model",
+          enabled: true,
+        },
+      };
+      await writeState(state);
+      const task = {
+        version: 1,
+        id: "run-retry",
+        stage: "planning",
+        paused: false,
+        config: {
+          scope: "all",
+          folderId: null,
+          locale: "zh-CN",
+          folderCount: 4,
+          referenceExistingFolders: true,
+          instructions: "",
+          confidenceThreshold: 0.65,
+          batchSize: 25,
+        },
+        sourceHash: "hash",
+        sourceVideoIds: [1, 2],
+        sourceFolderName: null,
+        total: 2,
+        skippedInvalid: 0,
+        previousAiRelationCount: 0,
+        cursor: 0,
+        taxonomy: [],
+        reviewFolderName: "待确认",
+        assignments: [],
+        invalidResults: 0,
+        provider: "openai-compatible",
+        model: "test-model",
+        baseUrl: "https://relay.example.com/v1",
+        retryAttempt: 0,
+        nextRunAt: null,
+        startedAt: 1,
+        updatedAt: 1,
+        finishedAt: null,
+        appliedAt: null,
+        undoneAt: null,
+        lastError: null,
+        snapshotKey: "ai-organizer-snapshot-run-retry",
+        applySummary: null,
+        undo: null,
+      };
+      await writeStoredValues([
+        { key: task.snapshotKey, value: { version: 1, runId: task.id, createdAt: 1, state } },
+        { key: "ai-organizer-task-v1", value: task },
+      ]);
+      const next = await processAiOrganizerPlanning(task);
+      return { calls: globalThis.__aiCalls, stage: next.stage, taxonomy: next.taxonomy };
+    `,
+  });
+
+  assert.equal(payload.result.calls, 2);
+  assert.equal(payload.result.stage, "classifying");
+  assert.equal(payload.result.taxonomy.length, 2);
+});

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 查看最新 Releases / Download Releases
+    url: https://github.com/TLRKFXE/BiliShelf/releases
+    about: 下载 Chrome / Edge / Firefox 最新压缩包或查看历史更新日志
