@@ -31,7 +31,7 @@ BiliShelf is mainly built to solve these common problems:
 - Folder management: create, rename, sort, describe, delete, and restore from trash
 - Folder groups: assign group names to folders, collapse / expand groups, and keep Ungrouped separate
 - AI organization: generate a classification plan for a selected scope from natural-language requirements, review it before applying, and retain snapshots for undo
-- Article favorites: save content from Bilibili article pages and organize it with article folders that are separate from video folders
+- Article / dynamic favorites: save content from Bilibili article pages and `t.bilibili.com` posts/reposts (preserving repost context and `cvId`), organized in article folders separate from video folders
 - Comment favorites: save comments from video pages, Watch Later pages, and article pages, including comment images and original-comment links
 - Custom tags: manage tags and use existing tags for autocomplete / selection while favoriting
 - Tag management: search tags and sort them by name, usage count, or creation time in either direction
@@ -48,7 +48,8 @@ BiliShelf is mainly built to solve these common problems:
   - supports selecting Bilibili favorite folders and syncing them into local storage
   - processes folders one by one in the current list order instead of sending all requests at once
   - supports resume, automatic cooldown, and throttling strategies that try to reduce risk-control triggers
-- Favorite-action listener: enabled by default; watches favorite actions on Bilibili and reconciles them back into local data
+- Favorite-action listener: enabled by default; watches favorite and unfavorite actions on Bilibili and reconciles locally, with an independent toggle for deletion sync
+- Update check & alerts: checks GitHub Releases and extension stores with toolbar `NEW` badge, notifications, release-notes preview, and browser-matched package links
 - Video detail cards for saved videos, reducing the "I know I saved something, but I no longer know what it was" problem after invalidation
 - Import / export: supports `JSON` / `CSV`
 - WebDAV backup: it is recommended to create the target directory in advance; supports configuration, connectivity testing, backup upload, download, and restore
@@ -131,8 +132,13 @@ The full release history has moved to [CHANGELOG.md](./CHANGELOG.md). You can al
 
 ```text
 bili-like/
-├─ frontend/                 # Management center frontend (Vue 3 + Vite)
-├─ extension/                # Browser extension (WXT)
+├─ frontend/                 # Management center frontend (Vue 3 + TypeScript + Composables)
+├─ extension/                # Browser extension (WXT: Chrome/Edge MV3 + Firefox MV2)
+│  ├─ background/            # Background domain modules (storage/sync/AI/WebDAV/updater/router)
+│  └─ content/               # Content script modules (parsers/collector/comments/playback overlay)
+├─ scripts/                  # Version & release helper scripts (bump-version.mjs)
+├─ .github/workflows/        # CI verification & automated Release workflows
+├─ CHANGELOG.md
 ├─ README.md
 └─ README.en.md
 ```
@@ -141,7 +147,7 @@ bili-like/
 
 - Frontend (`frontend/`): Vue 3, TypeScript, Vite, Pinia, Vue Router, Tailwind CSS, shadcn-vue, vue-toastification
 - Extension (`extension/`): WXT (Chrome / Edge MV3 + Firefox MV2 builds), Background + IndexedDB local data layer, Content / Popup (TS / JS)
-- Build and tooling: pnpm, tsup, tsx, Vite, WXT
+- Build and engineering: pnpm, Vite, WXT, Node.js Test Runner, GitHub Actions CI/CD
 
 ## Thank you for your support
 
