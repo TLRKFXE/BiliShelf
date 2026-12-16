@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readContentModuleSources } from "./helpers/content-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -14,7 +15,7 @@ test("brand mark consistently represents video, bookmark, and shelf", async () =
     readText("frontend", "public", "bilishelf-mark.svg"),
     readText("frontend", "src", "components", "icons", "BiliShelfMark.vue"),
     readText("extension", "entrypoints", "popup.html"),
-    readText("extension", "content.js"),
+    readContentModuleSources(path.join(repoRoot, "extension")),
   ]);
 
   assert.equal(extensionMark, frontendMark);

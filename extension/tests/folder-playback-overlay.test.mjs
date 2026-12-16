@@ -1,18 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { readContentModuleSources } from "./helpers/content-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
 
 async function readContentSource() {
-  const source = await readFile(
-    path.join(repoRoot, "extension", "content.js"),
-    "utf8"
-  );
-  return source.replace(/\r\n/g, "\n");
+  return readContentModuleSources(path.join(repoRoot, "extension"));
 }
 
 test("content script reads the active playback session and renders a dedicated overlay", async () => {

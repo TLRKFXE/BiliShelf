@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { runBackgroundScenario } from "./helpers/background-runtime-harness.mjs";
 import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
+import { readContentModuleSources } from "./helpers/content-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -83,7 +84,7 @@ test("comment favorites are included in JSON exports and restored by import", ()
 test("background exposes paged comment routes and content script supports shadow comments", async () => {
   const [background, content] = await Promise.all([
     readBackgroundModuleSources(path.join(repoRoot, "extension")),
-    readFile(path.join(repoRoot, "extension", "content.js"), "utf8"),
+    readContentModuleSources(path.join(repoRoot, "extension")),
   ]);
 
   assert.match(

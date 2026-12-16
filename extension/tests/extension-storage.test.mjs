@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readContentModuleSources } from "./helpers/content-source.mjs";
 
 import {
   getExtensionStorageArea,
@@ -138,7 +139,7 @@ test("invokeExtensionApi normalizes callback-only and Promise-returning tabs API
 
 test("content.js and popup.js avoid raw chrome.storage.local.{get,set,remove} calls", async () => {
   const [contentSource, popupSource] = await Promise.all([
-    readFile(path.join(extensionDir, "content.js"), "utf8"),
+    readContentModuleSources(extensionDir),
     readFile(path.join(extensionDir, "popup.js"), "utf8"),
   ]);
 
