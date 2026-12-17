@@ -181,6 +181,18 @@ test("store publishing workflow covers Edge draft and Firefox AMO submissions sa
   assert.match(workflow, /publish-edge:/);
   assert.match(workflow, /publish-firefox:/);
   assert.match(workflow, /node-version:\s*"22"/);
+  assert.equal(
+    workflow.match(/pnpm install --frozen-lockfile/g)?.length,
+    2,
+  );
+  assert.equal(
+    workflow.match(/pnpm --dir frontend install --frozen-lockfile/g)?.length,
+    2,
+  );
+  assert.equal(
+    workflow.match(/pnpm --dir extension install --frozen-lockfile/g)?.length,
+    2,
+  );
   assert.match(workflow, /extension\/package\.json/);
   assert.match(workflow, /frontend\/package\.json/);
   assert.match(workflow, /pnpm --dir extension run zip:edge/);
