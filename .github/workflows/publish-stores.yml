@@ -1,0 +1,211 @@
+name: Publish Stores
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v1.0.2)"
+        required: true
+        type: string
+      publish_edge:
+        description: "Upload extension package to Microsoft Edge Add-ons"
+        required: true
+        type: boolean
+        default: true
+      publish_firefox:
+        description: "Submit extension package and sources to Firefox Add-ons (AMO listed enters review directly)"
+        required: true
+        type: boolean
+        default: true
+      edge_skip_submit_review:
+        description: "Upload Edge package as draft without submitting for review"
+        required: true
+        type: boolean
+        default: true
+      dry_run:
+        description: "Run wxt submit with --dry-run (validates credentials and zip archives without publishing)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-stores-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish-edge:
+    name: Publish Edge Add-ons
+    if: (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease) || (github.event_name == 'workflow_dispatch' && inputs.publish_edge)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve target tag & validate Edge secrets
+        env:
+          TARGET_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET_TAG" =~ ^v[0-9] ]]; then
+            echo "::error::Invalid target tag '$TARGET_TAG'. Expected format like v1.0.2."
+            exit 1
+          fi
+          missing=()
+          [ -n "$EDGE_PRODUCT_ID" ] || missing+=("EDGE_PRODUCT_ID")
+          [ -n "$EDGE_CLIENT_ID" ] || missing+=("EDGE_CLIENT_ID")
+          [ -n "$EDGE_API_KEY" ] || missing+=("EDGE_API_KEY")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required Edge GitHub Secrets: ${missing[*]}"
+            exit 1
+          fi
+          echo "TARGET_TAG=$TARGET_TAG" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_TAG }}
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify tag matches package versions
+        run: |
+          set -euo pipefail
+          TAG_VERSION="${TARGET_TAG#v}"
+          EXT_VERSION=$(node -e 'console.log(require("./extension/package.json").version)')
+          FE_VERSION=$(node -e 'console.log(require("./frontend/package.json").version)')
+          if [ "$TAG_VERSION" != "$EXT_VERSION" ] || [ "$TAG_VERSION" != "$FE_VERSION" ]; then
+            echo "::error::Version mismatch: tag=$TAG_VERSION extension=$EXT_VERSION frontend=$FE_VERSION"
+            exit 1
+          fi
+          echo "EXT_VERSION=$EXT_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build Edge zip package
+        run: pnpm --dir extension run zip:edge
+
+      - name: Submit package to Microsoft Edge Add-ons
+        env:
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+          EDGE_SKIP_SUBMIT_REVIEW: ${{ github.event_name == 'release' || inputs.edge_skip_submit_review }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          ZIP_PATH="$(pwd)/extension/.output/bilishelf-extension-${EXT_VERSION}-edge.zip"
+          if [ ! -f "$ZIP_PATH" ]; then
+            echo "::error::Expected Edge package not found: $ZIP_PATH"
+            exit 1
+          fi
+          ARGS=(
+            "--edge-zip" "$ZIP_PATH"
+            "--edge-product-id" "$EDGE_PRODUCT_ID"
+            "--edge-client-id" "$EDGE_CLIENT_ID"
+            "--edge-api-key" "$EDGE_API_KEY"
+          )
+          if [ "${EDGE_SKIP_SUBMIT_REVIEW:-true}" = "true" ]; then
+            ARGS+=("--edge-skip-submit-review")
+          fi
+          if [ "${DRY_RUN:-false}" = "true" ]; then
+            ARGS+=("--dry-run")
+          fi
+          pnpm --dir extension exec wxt submit "${ARGS[@]}"
+
+  publish-firefox:
+    name: Publish Firefox AMO
+    if: (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease) || (github.event_name == 'workflow_dispatch' && inputs.publish_firefox)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve target tag & validate Firefox secrets
+        env:
+          TARGET_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET_TAG" =~ ^v[0-9] ]]; then
+            echo "::error::Invalid target tag '$TARGET_TAG'. Expected format like v1.0.2."
+            exit 1
+          fi
+          missing=()
+          [ -n "$FIREFOX_EXTENSION_ID" ] || missing+=("FIREFOX_EXTENSION_ID")
+          [ -n "$FIREFOX_JWT_ISSUER" ] || missing+=("FIREFOX_JWT_ISSUER")
+          [ -n "$FIREFOX_JWT_SECRET" ] || missing+=("FIREFOX_JWT_SECRET")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required Firefox GitHub Secrets: ${missing[*]}"
+            exit 1
+          fi
+          echo "TARGET_TAG=$TARGET_TAG" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_TAG }}
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify tag matches package versions
+        run: |
+          set -euo pipefail
+          TAG_VERSION="${TARGET_TAG#v}"
+          EXT_VERSION=$(node -e 'console.log(require("./extension/package.json").version)')
+          FE_VERSION=$(node -e 'console.log(require("./frontend/package.json").version)')
+          if [ "$TAG_VERSION" != "$EXT_VERSION" ] || [ "$TAG_VERSION" != "$FE_VERSION" ]; then
+            echo "::error::Version mismatch: tag=$TAG_VERSION extension=$EXT_VERSION frontend=$FE_VERSION"
+            exit 1
+          fi
+          echo "EXT_VERSION=$EXT_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build Firefox extension and sources zip packages
+        run: pnpm --dir extension run zip:firefox
+
+      # Note: AMO API v5 listed submissions enter review immediately on upload (no draft-only flag).
+      - name: Submit package and sources to Firefox AMO
+        env:
+          FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          ZIP_PATH="$(pwd)/extension/.output/bilishelf-extension-${EXT_VERSION}-firefox.zip"
+          SOURCES_ZIP_PATH="$(pwd)/extension/.output/bilishelf-extension-${EXT_VERSION}-sources.zip"
+          if [ ! -f "$ZIP_PATH" ]; then
+            echo "::error::Expected Firefox package not found: $ZIP_PATH"
+            exit 1
+          fi
+          if [ ! -f "$SOURCES_ZIP_PATH" ]; then
+            echo "::error::Expected Firefox sources archive not found: $SOURCES_ZIP_PATH"
+            exit 1
+          fi
+          ARGS=(
+            "--firefox-zip" "$ZIP_PATH"
+            "--firefox-sources-zip" "$SOURCES_ZIP_PATH"
+            "--firefox-extension-id" "$FIREFOX_EXTENSION_ID"
+            "--firefox-jwt-issuer" "$FIREFOX_JWT_ISSUER"
+            "--firefox-jwt-secret" "$FIREFOX_JWT_SECRET"
+            "--firefox-channel" "listed"
+          )
+          if [ "${DRY_RUN:-false}" = "true" ]; then
+            ARGS+=("--dry-run")
+          fi
+          pnpm --dir extension exec wxt submit "${ARGS[@]}"

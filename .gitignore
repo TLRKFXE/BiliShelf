@@ -3,6 +3,8 @@ dist/
 .DS_Store
 *.log
 .env
+.env.submit
+extension/.env.submit
 extension/.output/
 extension/.wxt/
 extension/release/packages/

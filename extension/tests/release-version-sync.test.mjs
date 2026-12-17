@@ -4,6 +4,10 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { readBackgroundModuleSources } from "./helpers/background-source.mjs";
+import {
+  compareExtensionVersions,
+  normalizeExtensionVersion,
+} from "../shared/extension-update.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -31,16 +35,65 @@ test("frontend package and extension manifest use the extension package version"
   assert.doesNotMatch(wxtConfigSource, /version:\s*["']/);
 });
 
-test("README store metadata matches the current package version", async () => {
-  const extensionPackage = await readRepoJson("extension", "package.json");
-  const readme = await readRepoText("README.md");
+function assertStoreVersionsNotAheadOfPackage(markdownText, packageVersion, label) {
+  const expectedPkg = normalizeExtensionVersion(packageVersion);
+  assert.ok(expectedPkg, `invalid extension package version: ${packageVersion}`);
 
-  assert.match(
-    readme,
-    new RegExp(
-      `bilishelf-store-version:\\s*edge=${extensionPackage.version};\\s*firefox=${extensionPackage.version}`,
-      "i",
+  const match = markdownText.match(
+    /bilishelf-store-version:\s*edge=([^\s;]+);\s*firefox=([^\s>;]+)/i,
+  );
+  assert.ok(match, `${label} is missing bilishelf-store-version metadata`);
+
+  for (const [store, rawVersion] of [
+    ["edge", match[1]],
+    ["firefox", match[2]],
+  ]) {
+    const normalizedStore = normalizeExtensionVersion(rawVersion);
+    assert.ok(
+      normalizedStore && normalizedStore === rawVersion,
+      `${label} ${store} store version "${rawVersion}" is invalid`,
+    );
+    assert.ok(
+      compareExtensionVersions(normalizedStore, expectedPkg) <= 0,
+      `${label} ${store} store version (${normalizedStore}) must not exceed extension package version (${expectedPkg})`,
+    );
+  }
+}
+
+test("README store metadata is valid and never ahead of the package version", async () => {
+  const extensionPackage = await readRepoJson("extension", "package.json");
+  const [readmeZh, readmeEn] = await Promise.all([
+    readRepoText("README.md"),
+    readRepoText("README.en.md"),
+  ]);
+
+  assertStoreVersionsNotAheadOfPackage(readmeZh, extensionPackage.version, "README.md");
+  assertStoreVersionsNotAheadOfPackage(readmeEn, extensionPackage.version, "README.en.md");
+});
+
+test("store version validator allows --keep-store lag and rejects store ahead of package", () => {
+  assert.doesNotThrow(() =>
+    assertStoreVersionsNotAheadOfPackage(
+      "<!-- bilishelf-store-version: edge=1.0.1.1; firefox=1.0.1.1 -->",
+      "1.0.2",
+      "README.md",
     ),
+  );
+  assert.doesNotThrow(() =>
+    assertStoreVersionsNotAheadOfPackage(
+      "<!-- bilishelf-store-version: edge=1.0.2; firefox=1.0.1.1 -->",
+      "1.0.2",
+      "README.md",
+    ),
+  );
+  assert.throws(
+    () =>
+      assertStoreVersionsNotAheadOfPackage(
+        "<!-- bilishelf-store-version: edge=1.0.3; firefox=1.0.2 -->",
+        "1.0.2",
+        "README.md",
+      ),
+    /must not exceed extension package version/,
   );
 });
 
@@ -118,4 +171,28 @@ test("manager security patch scans all chunks and preserves minified identifiers
   assert.match(source, /match\[1\]/);
   assert.match(source, /patchedTargets\.length === 0/);
   assert.doesNotMatch(source, /\}\},It="/);
+});
+
+test("store publishing workflow covers Edge draft and Firefox AMO submissions safely", async () => {
+  const workflow = await readRepoText(".github", "workflows", "publish-stores.yml");
+
+  assert.match(workflow, /release:\s*\r?\n\s*types:\s*\[published\]/);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /publish-edge:/);
+  assert.match(workflow, /publish-firefox:/);
+  assert.match(workflow, /node-version:\s*"22"/);
+  assert.match(workflow, /extension\/package\.json/);
+  assert.match(workflow, /frontend\/package\.json/);
+  assert.match(workflow, /pnpm --dir extension run zip:edge/);
+  assert.match(workflow, /pnpm --dir extension run zip:firefox/);
+  assert.match(workflow, /pnpm --dir extension exec wxt submit/);
+  assert.match(workflow, /--edge-skip-submit-review/);
+  assert.match(workflow, /--firefox-sources-zip/);
+  assert.match(workflow, /"--firefox-channel"\s+"listed"/);
+  assert.match(workflow, /\$\{\{\s*secrets\.EDGE_PRODUCT_ID\s*\}\}/);
+  assert.match(workflow, /\$\{\{\s*secrets\.EDGE_CLIENT_ID\s*\}\}/);
+  assert.match(workflow, /\$\{\{\s*secrets\.EDGE_API_KEY\s*\}\}/);
+  assert.match(workflow, /\$\{\{\s*secrets\.FIREFOX_EXTENSION_ID\s*\}\}/);
+  assert.match(workflow, /\$\{\{\s*secrets\.FIREFOX_JWT_ISSUER\s*\}\}/);
+  assert.match(workflow, /\$\{\{\s*secrets\.FIREFOX_JWT_SECRET\s*\}\}/);
 });
