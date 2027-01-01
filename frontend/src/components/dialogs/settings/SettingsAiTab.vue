@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { RefreshCcw, TestTubeDiagonal, Unplug } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -49,6 +50,15 @@ const emit = defineEmits<{
     },
   ];
 }>();
+
+const OFFICIAL_PROVIDER_BASE_URLS: Partial<Record<AiSettingsProviderId, string>> = {
+  openai: "https://api.openai.com/v1",
+  gemini: "https://generativelanguage.googleapis.com/v1beta",
+  claude: "https://api.anthropic.com/v1",
+  grok: "https://api.x.ai/v1",
+  deepseek: "https://api.deepseek.com/v1",
+  kimi: "https://api.moonshot.cn/v1",
+};
 
 const OFFICIAL_PROVIDER_IDS = new Set<AiSettingsProviderId>([
   "openai",
@@ -242,7 +252,9 @@ watch(
     if (next !== "custom") {
       localCustomProviderName.value = "";
     }
-    if (!OFFICIAL_PROVIDER_IDS.has(next)) {
+    if (OFFICIAL_PROVIDER_IDS.has(next)) {
+      localBaseUrl.value = OFFICIAL_PROVIDER_BASE_URLS[next] ?? "";
+    } else {
       localBaseUrl.value = "";
     }
 
@@ -252,6 +264,21 @@ watch(
 </script>
 
 <template>
+  <label class="panel-surface flex items-start gap-3 rounded-lg border p-4">
+    <Checkbox
+      :model-value="localEnabled"
+      :disabled="loading"
+      class="mt-0.5"
+      @update:model-value="localEnabled = $event === true"
+    />
+    <div class="min-w-0">
+      <p class="text-sm font-medium">{{ t("ai.settings.enableTitle") }}</p>
+      <p class="mt-1 text-xs leading-5 text-muted-foreground">
+        {{ t("ai.settings.enableDesc") }}
+      </p>
+    </div>
+  </label>
+
   <div class="grid gap-3 sm:grid-cols-2">
     <label class="space-y-1.5">
       <span class="text-xs text-muted-foreground">{{
