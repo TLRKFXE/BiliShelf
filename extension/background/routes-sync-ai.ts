@@ -96,6 +96,12 @@ import {
   setStoredFolderPlaybackSession,
   updateStoredFolderPlaybackCurrent,
 } from "./library-index.ts";
+import {
+  getPushToBilibiliStatus,
+  previewPushToBilibili,
+  startPushToBilibili,
+  stopPushToBilibili,
+} from "./push-to-bili.ts";
 import { fail, ok, readState, withState } from "./state.ts";
 import { syncRuntime } from "./sync-runtime.ts";
 import {
@@ -315,6 +321,51 @@ export async function handlePreStateSyncAiRoutes(
 
   if (method === "GET" && path === "/sync/bilibili/following-ups/status") {
     return ok(getFollowingUpImportStatus());
+  }
+
+  if (method === "POST" && path === "/sync/bilibili/push/preview") {
+    const selectedFolderIds = Array.isArray(body.selectedFolderIds)
+      ? body.selectedFolderIds
+          .map((item) => toInt(item))
+          .filter((item) => item > 0)
+      : undefined;
+    try {
+      return ok(
+        await previewPushToBilibili({
+          includeReview: Boolean(body.includeReview),
+          selectedFolderIds,
+        }),
+      );
+    } catch (error) {
+      return fail(500, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  if (method === "GET" && path === "/sync/bilibili/push/status") {
+    return ok(getPushToBilibiliStatus());
+  }
+
+  if (method === "POST" && path === "/sync/bilibili/push/start") {
+    const selectedFolderIds = Array.isArray(body.selectedFolderIds)
+      ? body.selectedFolderIds
+          .map((item) => toInt(item))
+          .filter((item) => item > 0)
+      : undefined;
+    try {
+      return ok(
+        await startPushToBilibili({
+          isPublic: Boolean(body.isPublic),
+          includeReview: Boolean(body.includeReview),
+          selectedFolderIds,
+        }),
+      );
+    } catch (error) {
+      return fail(500, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  if (method === "POST" && path === "/sync/bilibili/push/stop") {
+    return ok(stopPushToBilibili());
   }
 
   if (method === "GET" && path === "/following-ups") {

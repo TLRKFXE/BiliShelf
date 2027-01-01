@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import {
   Bot,
   BookOpenText,
+  CloudUpload,
   DatabaseBackup,
   Download,
   Ellipsis,
@@ -55,6 +56,7 @@ const emit = defineEmits<{
   "open-webdav-settings": [];
   "toggle-trash": [];
   "sync-import": [];
+  "push-to-bili": [];
   "import-file": [];
   "export-json": [];
   "export-csv": [];
@@ -194,6 +196,7 @@ function exportData(format: "json" | "csv") {
           <Button size="sm" variant="outline" :class="topActionButtonClass" :disabled="transferBusy" @click="emit('open-webdav-settings')"><DatabaseBackup class="h-3.5 w-3.5" /> {{ props.t("webdav.title") }}</Button>
           <Button size="sm" variant="outline" :class="topActionButtonClass" :disabled="transferBusy" @click="dataDialogOpen = true"><FolderSync class="h-3.5 w-3.5" /> {{ props.t("header.dataTransfer") }}</Button>
           <Button size="sm" variant="outline" :class="topActionButtonClass" :disabled="transferBusy" @click="emit('sync-import')"><RefreshCcw class="h-3.5 w-3.5" /> {{ props.syncing ? props.t("header.syncing") : props.t("header.syncImport") }}</Button>
+          <Button size="sm" variant="outline" :class="topActionButtonClass" :disabled="transferBusy" @click="emit('push-to-bili')"><CloudUpload class="h-3.5 w-3.5" /> 推送到 B 站</Button>
         </div>
       </div>
       <div class="action-group action-group-tools">

@@ -8,6 +8,7 @@ import ConfirmActionDialog from "./components/dialogs/ConfirmActionDialog.vue";
 import ManageTagsDialog from "./components/dialogs/ManageTagsDialog.vue";
 import RenameTagDialog from "./components/dialogs/RenameTagDialog.vue";
 import SyncImportDialog from "./components/dialogs/SyncImportDialog.vue";
+import PushToBilibiliDialog from "./components/dialogs/PushToBilibiliDialog.vue";
 import AutoInitSetupDialog from "./components/dialogs/AutoInitSetupDialog.vue";
 import AiOrganizerDialog from "./components/dialogs/AiOrganizerDialog.vue";
 import AiSettingsDialog from "./components/dialogs/AiSettingsDialog.vue";
@@ -61,6 +62,7 @@ import {
 import type { Folder, Tag, VideoFilter } from "./types";
 
 const uiStore = useAppUiStore();
+const pushToBiliDialogOpen = ref(false);
 const {
   locale,
   isDark,
@@ -1141,6 +1143,7 @@ onBeforeUnmount(() => {
         @open-ai-organizer="openAiOrganizerDialog"
         @open-webdav-settings="openWebDavDialog"
         @sync-import="openSyncImportDialog"
+        @push-to-bili="pushToBiliDialogOpen = true"
         @import-file="openImportFileDialog"
         @export-json="handleExport('json')"
         @export-csv="handleExport('csv')"
@@ -1582,6 +1585,12 @@ onBeforeUnmount(() => {
       @upload="uploadWebDavFromUi"
       @download="downloadWebDavFromUi"
       @restore="restoreWebDavFromUi"
+    />
+
+    <PushToBilibiliDialog
+      :open="pushToBiliDialogOpen"
+      @update:open="pushToBiliDialogOpen = $event"
+      @completed="refreshFoldersData()"
     />
 
     <SyncImportDialog
