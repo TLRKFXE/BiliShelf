@@ -74,7 +74,7 @@ const route = useRoute();
 function t(key: string, vars: Record<string, string | number> = {}) {
   const entry = MANAGER_I18N[key];
   const template = entry ? entry[locale.value] : key;
-  return template.replace(/{(w+)}/g, (_, token: string) =>
+  return template.replace(/\{(\w+)\}/g, (_, token: string) =>
     String(vars[token] ?? ""),
   );
 }

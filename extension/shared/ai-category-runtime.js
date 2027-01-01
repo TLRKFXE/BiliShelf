@@ -240,6 +240,14 @@ export async function requestAiJson(meta, prompt, options = {}) {
   let response;
   let responseText = null;
   if (meta.provider === "gemini") {
+    const generationConfig = {
+      maxOutputTokens: maxTokens,
+      temperature,
+      responseMimeType: "application/json",
+    };
+    if (/^gemini-(?:[3-9]|\d{2,})(?:[.-]|$)/i.test(meta.model)) {
+      generationConfig.thinkingConfig = { thinkingLevel: "LOW" };
+    }
     response = await fetchImpl(
       `${joinUrl(meta.baseUrl, `models/${encodeURIComponent(meta.model)}:generateContent`)}?key=${encodeURIComponent(meta.apiKey)}`,
       {
@@ -255,11 +263,7 @@ export async function requestAiJson(meta, prompt, options = {}) {
               parts: [{ text: prompt }],
             },
           ],
-          generationConfig: {
-            maxOutputTokens: maxTokens,
-            temperature,
-            responseMimeType: "application/json",
-          },
+          generationConfig,
         }),
       },
     );
